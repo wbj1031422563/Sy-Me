@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import SceneViewer from "../../viewer/SceneViewer.jsx";
 import { inspectAssetFile } from "../../features/asset-workbench/asset-inspector.js";
 import {
+  applyHarvesterMeshDetail,
   createHarvesterAssemblyScene,
   createHarvesterScene,
   createHarvesterThemeScene,
@@ -28,6 +29,7 @@ import {
 } from "../../features/asset-workbench/visual-presets.js";
 import { usePageTheme } from "../../theme/page-themes.js";
 import {
+  PRODUCT_STUDIO_SKIN,
   SHOWROOM_SKINS,
   applyShowroomSkin,
 } from "../../features/showroom-props/showroom-skins.js";
@@ -41,6 +43,8 @@ import {
   applyHarvesterVisibilityPreset,
 } from "../../scenes/presets/harvester-visibility.js";
 import { downloadShowcasePack } from "../../features/asset-workbench/showcase-pack.js";
+import { buildShowroomGuide } from "../../features/showroom-props/showroom-guide.js";
+import ShowroomGuide from "./ShowroomGuide.jsx";
 import "./harvester-page.less";
 
 const DEMO_MODEL_URL = "/model/汽车.glb";
@@ -86,7 +90,7 @@ const LOCAL_ASSEMBLY_SHOTS = [
 function buildWorkspaceScene(
   assemblyMode,
   partsAvailable,
-  showroomSkin = "amber-hall",
+  showroomSkin = PRODUCT_STUDIO_SKIN,
   partsWebAvailable = false,
   partsL2Available = false
 ) {
@@ -101,10 +105,18 @@ function buildWorkspaceScene(
   }
   const headerScene = createHarvesterScene({
     modelUrl: HARVESTER_MODEL_PLACEHOLDER,
-    modelLabel: "雷沃收获机",
+    modelLabel: "谷物割台",
+    title: "收获机 · 割台展示",
     machineEnabled: false,
   });
-  return applyShowroomSkin(headerScene, showroomSkin);
+  return applyShowroomSkin({
+    ...headerScene,
+    defaultVariant: "original",
+    shots: headerScene.shots.filter(({ id }) => ["hero", "front", "header-close", "side", "top"].includes(id)),
+    hotspots: headerScene.hotspots
+      .filter(({ id }) => id === "header")
+      .map((spot) => ({ ...spot, modelId: headerScene.models[0].id })),
+  }, showroomSkin);
 }
 
 function describeAssemblyMode(assemblyMode, partsAvailable) {
@@ -114,7 +126,7 @@ function describeAssemblyMode(assemblyMode, partsAvailable) {
   const parts = listHarvesterParts(assemblyMode);
   const summary = summarizeHarvesterParts(parts);
   const modeLabel = HARVESTER_ASSEMBLY_MODES[assemblyMode]?.label || "整机装配";
-  return `${modeLabel} · ${summary.count} 件 / ~${summary.sizeMB}MB`;
+  return `${modeLabel} · ${summary.count} 件`;
 }
 
 function applyVisualPreset(scene, preset) {
@@ -128,7 +140,10 @@ function applyVisualPreset(scene, preset) {
     visualPreset: preset.id,
     defaultVariant: preset.variant,
     renderer: { ...themed.renderer, ...quality.config.renderer },
-    camera: { ...themed.camera, defaultShot: preset.shot },
+    camera: {
+      ...themed.camera,
+      defaultShot: themed.shots.some(({ id }) => id === preset.shot) ? preset.shot : themed.camera.defaultShot,
+    },
     effects: {
       ...themed.effects,
       ...qualityEffects,
@@ -141,6 +156,17 @@ function applyVisualPreset(scene, preset) {
   };
 }
 
+function createGenericShowcaseScene(options) {
+  const scene = createHarvesterScene({ ...options, machineEnabled: false });
+  const overviewShots = ["hero", "front", "side", "top"];
+  return {
+    ...scene,
+    defaultVariant: "original",
+    shots: scene.shots.filter(({ id }) => overviewShots.includes(id)),
+    hotspots: [],
+  };
+}
+
 /**
  * 本地多选场景。
  * - assemble（默认）：各件 identity + autoFrame=false，保留 GLB 内嵌 CAD 世界坐标并自动拼装
@@ -150,13 +176,12 @@ function createLocalShowcaseScene(files, urls, { layout = LOCAL_LAYOUT_ASSEMBLE 
   const firstFile = files[0];
   const isMulti = files.length > 1;
   const assembleInPlace = !isMulti || layout === LOCAL_LAYOUT_ASSEMBLE;
-  const baseScene = createHarvesterScene({
+  const baseScene = createGenericShowcaseScene({
     modelUrl: urls[0],
     modelLabel: firstFile.name.replace(/\.(glb|gltf)$/i, ""),
     title: isMulti
       ? (assembleInPlace ? `多件装配 · ${files.length} 个模型` : `并排对比 · ${files.length} 个模型`)
       : "模型展台",
-    machineEnabled: false,
   });
   const offset = (files.length - 1) / 2;
   const crispRenderer = {
@@ -192,7 +217,7 @@ function createLocalShowcaseScene(files, urls, { layout = LOCAL_LAYOUT_ASSEMBLE 
   }));
 
   if (assembleInPlace && isMulti) {
-    return applyShowroomSkin({
+    return {
       ...baseScene,
       id: "local-showcase-assembly",
       models,
@@ -213,7 +238,7 @@ function createLocalShowcaseScene(files, urls, { layout = LOCAL_LAYOUT_ASSEMBLE 
         defaultShot: "hero",
       },
       shots: LOCAL_ASSEMBLY_SHOTS,
-    }, "amber-hall");
+    };
   }
 
   return {
@@ -276,9 +301,9 @@ function formatLoadStatus(loadStatus, assemblyMode) {
     const names = failed.map((item) => item.label).join("、");
     return `已加载 ${loaded}/${total}，失败：${names}`;
   }
-  if (pending > 0) {
-    return `正在加载 ${loaded}/${total}…`;
-  }
+  if (pending > 0) return loaded > 0
+    ? `正在补齐部件 ${loaded}/${total}`
+    : `正在准备首批模型 0/${total}`;
   if (assemblyMode === "core") {
     return `已加载 ${loaded}/${total}（精简整机，不含割台；切「整机装配」可加载全部 23 件）`;
   }
@@ -289,6 +314,7 @@ function ShowroomChrome({
   inputRef,
   assetLabel,
   scene,
+  guide,
   activePresetId,
   activeShotId,
   autoPlay,
@@ -313,6 +339,7 @@ function ShowroomChrome({
   onStageSurface,
   onCustomStageSurface,
   onVisibilityPreset,
+  onMeshDetail,
   onLocalLayout,
   onShowBounds,
   onChoose,
@@ -323,14 +350,14 @@ function ShowroomChrome({
   onVariant,
   onTwinMode,
   onExportPack,
+  onFitModels,
 }) {
-  const shots = scene?.shots || [];
   const variants = scene?.materialVariants || [];
   const assemblyModes = Object.values(HARVESTER_ASSEMBLY_MODES);
-  const loadStatusText = formatLoadStatus(loadStatus, assemblyMode);
-  const activeShotIndex = Math.max(0, shots.findIndex((shot) => shot.id === activeShotId));
-  const tourProgress = shots.length > 0 ? ((activeShotIndex + 1) / shots.length) * 100 : 0;
-  const activeHotspots = (scene?.hotspots || []).filter((spot) => spot.shotId);
+  const loadStatusText = formatLoadStatus(loadStatus, scene?.assemblyMode);
+  const meshDetail = scene?.assemblyMeta?.meshDetail || "standard";
+  const hasMeshAlternatives = scene?.models?.some((model) => model.lodL1Url && model.lodL2Url);
+  const floor = scene?.extensions?.find((item) => item.type === "showroom-floor");
 
   return (
     <div className="harvester-showroom-chrome">
@@ -351,7 +378,7 @@ function ShowroomChrome({
         <div>
           <span className="harvester-showroom-brand-mark">SY·ME</span>
           <strong>{scene?.title || "收获机展厅"}</strong>
-          <small>{assetLabel}</small>
+          <small>{assetLabel}{hasMeshAlternatives ? meshDetail === "light" ? " · 轻量网格" : " · 标准网格" : ""}</small>
           {loadStatusText && (
             <small
               className={`harvester-showroom-load-status${loadStatus?.failed?.length ? " is-error" : ""}`}
@@ -359,6 +386,14 @@ function ShowroomChrome({
             >
               {loadStatusText}
             </small>
+          )}
+          {loadStatus?.pending > 0 && loadStatus.total > 1 && (
+            <progress
+              className="harvester-showroom-load-progress"
+              aria-label="模型加载进度"
+              value={loadStatus.loaded + loadStatus.failed.length}
+              max={loadStatus.total}
+            />
           )}
           {alignLabel && (
             <small className="harvester-showroom-align-status" role="status">
@@ -376,6 +411,9 @@ function ShowroomChrome({
             </button>
             <Link to="/tools/asset-workbench">编辑</Link>
             <Link to="/">门户</Link>
+            <button type="button" className="harvester-showroom-fit" onClick={onFitModels} disabled={!loadStatus?.loaded}>
+              适配模型
+            </button>
           </div>
         </div>
         {partsAvailable && (
@@ -404,6 +442,7 @@ function ShowroomChrome({
                 type="button"
                 key={skin.id}
                 className={showroomSkin === skin.id ? "is-active" : ""}
+                aria-pressed={showroomSkin === skin.id}
                 title={skin.description}
                 onClick={() => onShowroomSkin(skin.id)}
               >
@@ -447,18 +486,16 @@ function ShowroomChrome({
                   onChange={(event) => onCustomStageSurface?.({ groundColor: event.target.value })}
                 />
               </label>
-              <label title="圆形地台色">
-                地台
-                <input
-                  type="color"
-                  value={
-                    scene?.extensions?.find((item) => item.type === "showroom-floor")?.params?.color
-                    || scene?.ground?.color
-                    || "#f2f4f6"
-                  }
-                  onChange={(event) => onCustomStageSurface?.({ floorColor: event.target.value })}
-                />
-              </label>
+              {floor && (
+                <label title="圆形地台色">
+                  地台
+                  <input
+                    type="color"
+                    value={floor.params?.color || "#f2f4f6"}
+                    onChange={(event) => onCustomStageSurface?.({ floorColor: event.target.value })}
+                  />
+                </label>
+              )}
             </div>
           </div>
         </details>
@@ -540,6 +577,28 @@ function ShowroomChrome({
           <details className="harvester-showroom-panel">
             <summary>性能档</summary>
             <div className="harvester-showroom-panel-body">
+              {hasMeshAlternatives && (
+                <div className="harvester-showroom-mesh-options" role="group" aria-label="模型精度">
+                  <button
+                    type="button"
+                    aria-pressed={meshDetail === "standard"}
+                    className={meshDetail === "standard" ? "is-active" : ""}
+                    title="使用标准展示网格"
+                    onClick={() => onMeshDetail("standard")}
+                  >
+                    标准网格
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={meshDetail === "light"}
+                    className={meshDetail === "light" ? "is-active" : ""}
+                    title="用简化网格替换已有轻量版本的大型部件"
+                    onClick={() => onMeshDetail("light")}
+                  >
+                    轻量网格
+                  </button>
+                </div>
+              )}
               {HARVESTER_VISIBILITY_PRESETS.map((preset) => (
                 <button
                   type="button"
@@ -554,23 +613,6 @@ function ShowroomChrome({
             </div>
           </details>
         )}
-        {activeHotspots.length > 0 && (
-          <details className="harvester-showroom-panel">
-            <summary>讲解热点</summary>
-            <div className="harvester-showroom-panel-body">
-              {activeHotspots.map((spot) => (
-                <button
-                  type="button"
-                  key={spot.id}
-                  title={spot.panel?.body || spot.label}
-                  onClick={() => onShot(spot.shotId)}
-                >
-                  看{spot.label}
-                </button>
-              ))}
-            </div>
-          </details>
-        )}
         <div className="harvester-showroom-side-tools">
           <button type="button" onClick={() => inputRef.current?.click()}>替换模型</button>
           <button type="button" onClick={onDemo}>示例资产</button>
@@ -579,44 +621,15 @@ function ShowroomChrome({
         {message && <small className="harvester-showroom-status" role="status">{message}</small>}
       </aside>
 
-      <button
-        type="button"
-        className={`harvester-showroom-rail-toggle${railOpen ? " is-open" : ""}`}
-        title={railOpen ? "收起视角与巡演" : "展开视角与巡演"}
-        aria-expanded={railOpen}
-        onClick={() => onRailToggle?.(!railOpen)}
-      >
-        <span className="harvester-showroom-rail-toggle-icon" aria-hidden="true" />
-        <em>{railOpen ? "收起视角" : "视角 · 巡演"}</em>
-      </button>
-
-      <footer className={`harvester-showroom-rail${railOpen ? " is-open" : ""}`}>
-        <div className="harvester-showroom-rail-main">
-          <div className="harvester-showroom-tour-progress" aria-hidden="true">
-            <span style={{ width: `${tourProgress}%` }} />
-          </div>
-          <div className="harvester-showroom-rail-shots">
-            {shots.map((shot, index) => (
-              <button
-                type="button"
-                key={shot.id}
-                className={shot.id === activeShotId ? "is-active" : ""}
-                onClick={() => onShot(shot.id)}
-              >
-                <em>{String(index + 1).padStart(2, "0")}</em>
-                {shot.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <button
-          type="button"
-          className={`harvester-showroom-tour ${autoPlay ? "is-active" : ""}`}
-          onClick={onTour}
-        >
-          {autoPlay ? "暂停巡演" : "开始巡演"}
-        </button>
-      </footer>
+      <ShowroomGuide
+        guide={guide}
+        activeShotId={activeShotId}
+        autoPlay={autoPlay}
+        onShot={onShot}
+        onTour={onTour}
+        open={railOpen}
+        onOpenChange={onRailToggle}
+      />
     </div>
   );
 }
@@ -626,6 +639,7 @@ export default function HarvesterPage() {
   const localUrlsRef = useRef([]);
   const localFilesRef = useRef([]);
   const runtimeRef = useRef(null);
+  const sceneApiRef = useRef(null);
   const { themeId, setThemeId } = usePageTheme();
   const [assetStatus, setAssetStatus] = useState("checking");
   const [scene, setScene] = useState(null);
@@ -637,14 +651,12 @@ export default function HarvesterPage() {
   const [partsWebAvailable, setPartsWebAvailable] = useState(false);
   const [partsL2Available, setPartsL2Available] = useState(false);
   const [assemblyMode, setAssemblyMode] = useState(DEFAULT_ASSEMBLY_MODE);
-  const [showroomSkin, setShowroomSkin] = useState("amber-hall");
-  const [stageSurface, setStageSurface] = useState("amber-dark");
   const [visibilityPreset, setVisibilityPreset] = useState("all");
   const [localLayout, setLocalLayout] = useState(LOCAL_LAYOUT_ASSEMBLE);
   const [localMultiSelect, setLocalMultiSelect] = useState(false);
   const [loadStatus, setLoadStatus] = useState(null);
-  const [showBounds, setShowBounds] = useState(true);
-  const [sideOpen, setSideOpen] = useState(true);
+  const [showBounds, setShowBounds] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(true);
   const [alignLabel, setAlignLabel] = useState("");
   const [runtimeVersion, setRuntimeVersion] = useState(0);
@@ -654,6 +666,11 @@ export default function HarvesterPage() {
     variantId: null,
   });
   const handleModelStatus = useMemo(() => (status) => setLoadStatus(status), []);
+  const captureSceneApi = useCallback((api) => {
+    sceneApiRef.current = api;
+  }, []);
+  const showroomSkin = scene?.showroomSkin || PRODUCT_STUDIO_SKIN;
+  const stageSurface = scene?.stageSurface;
 
   useEffect(() => {
     if (themeId === "forest") setThemeId("amber");
@@ -683,20 +700,18 @@ export default function HarvesterPage() {
 
       const mode = hasParts ? DEFAULT_ASSEMBLY_MODE : "header";
       setAssemblyMode(mode);
-      setShowroomSkin("amber-hall");
       setVisibilityPreset("all");
       setScene(applyHarvesterVisibilityPreset(
-        buildWorkspaceScene(mode, hasParts, "amber-hall", hasPartsWeb, hasPartsL2),
+        buildWorkspaceScene(mode, hasParts, PRODUCT_STUDIO_SKIN, hasPartsWeb, hasPartsL2),
         "all"
       ));
       setAssetLabel(describeAssemblyMode(mode, hasParts));
       setAssetStatus("ready");
       if (hasParts) {
         const summary = summarizeHarvesterParts(listHarvesterParts(mode));
-        const sizeNote = hasPartsWeb
-          ? hasPartsL2 ? "网页优化版 + L2 低模兜底" : "网页优化版，体积已大幅压缩"
-          : `约 ${summary.sizeMB}MB`;
-        setMessage(`已按 CAD 世界坐标装配 ${summary.count} 个分件（${sizeNote}），轮底自适应贴地。侧栏可切皮肤 / 性能档 / 巡演。`);
+        setMessage(hasPartsWeb
+          ? `使用 ${summary.count} 个网页优化版分件。`
+          : `使用 ${summary.count} 个原始分件，约 ${summary.sizeMB} MB。`);
       }
     })();
 
@@ -724,7 +739,10 @@ export default function HarvesterPage() {
     const withSurface = stageSurface && stageSurface !== "custom"
       ? applyStageSurface(skinned, stageSurface)
       : skinned;
-    const next = applyHarvesterVisibilityPreset(withSurface, visibilityPreset);
+    const next = applyHarvesterVisibilityPreset(
+      applyHarvesterMeshDetail(withSurface, scene?.assemblyMeta?.meshDetail),
+      visibilityPreset
+    );
     setScene(next);
     setAssetLabel(describeAssemblyMode(mode, partsAvailable));
     setTwinMode(false);
@@ -734,16 +752,11 @@ export default function HarvesterPage() {
   };
 
   const applyShowroomSkinChoice = (skinId) => {
-    setShowroomSkin(skinId);
     setScene((previous) => {
       if (!previous) return previous;
-      const skinned = localMultiSelect
-        ? applyShowroomSkin(previous, skinId)
-        : buildWorkspaceScene(assemblyMode, partsAvailable, skinId, partsWebAvailable, partsL2Available);
-      const withSurface = stageSurface && stageSurface !== "custom"
-        ? applyStageSurface(skinned, stageSurface)
-        : skinned;
-      return applyHarvesterVisibilityPreset(withSurface, visibilityPreset);
+      return applyShowroomSkin({ ...previous, visualPreset: undefined }, skinId, {
+        groundY: previous.ground?.y,
+      });
     });
     setActivePresetId("custom");
     const skin = SHOWROOM_SKINS.find((item) => item.id === skinId);
@@ -751,7 +764,6 @@ export default function HarvesterPage() {
   };
 
   const applyStageSurfaceChoice = (presetId) => {
-    setStageSurface(presetId);
     setScene((previous) => (previous ? applyStageSurface(previous, presetId) : previous));
     setActivePresetId("custom");
     const preset = STAGE_SURFACE_PRESETS.find((item) => item.id === presetId);
@@ -759,7 +771,6 @@ export default function HarvesterPage() {
   };
 
   const applyCustomStageSurfaceChoice = (patch) => {
-    setStageSurface("custom");
     setScene((previous) => (previous ? applyCustomStageSurface(previous, patch) : previous));
     setActivePresetId("custom");
     setMessage("已自定义背景 / 地面 / 地台颜色。");
@@ -770,6 +781,13 @@ export default function HarvesterPage() {
     setScene((previous) => (previous ? applyHarvesterVisibilityPreset(previous, presetId) : previous));
     const preset = HARVESTER_VISIBILITY_PRESETS.find((item) => item.id === presetId);
     setMessage(preset ? `已切换性能档「${preset.label}」：${preset.description}` : "已更新显隐预设。");
+  };
+
+  const applyMeshDetail = (detail) => {
+    if (scene?.assemblyMeta?.meshDetail === detail) return;
+    setLoadStatus(null);
+    setScene((previous) => applyHarvesterMeshDetail(previous, detail));
+    setMessage(detail === "light" ? "大型部件正在切换到轻量网格。" : "大型部件正在恢复标准网格。");
   };
 
   const exportDemoPack = () => {
@@ -786,8 +804,17 @@ export default function HarvesterPage() {
     const urls = localUrlsRef.current;
     if (files.length < 2 || urls.length < 2) return;
     setLocalLayout(layout);
-    setScene(createLocalShowcaseScene(files, urls, { layout }));
-    setActivePresetId("custom");
+    const next = createLocalShowcaseScene(files, urls, { layout });
+    setScene((previous) => ({
+      ...previous,
+      id: next.id,
+      title: next.title,
+      models: next.models,
+      shots: next.shots,
+      camera: next.camera,
+      localLayout: next.localLayout,
+      assemblyMeta: next.assemblyMeta,
+    }));
     setTwinMode(false);
     setMessage(
       layout === LOCAL_LAYOUT_ASSEMBLE
@@ -807,6 +834,7 @@ export default function HarvesterPage() {
       },
     };
   }, [scene, twinMode, showBounds]);
+  const guide = useMemo(() => buildShowroomGuide(liveScene, loadStatus), [liveScene, loadStatus]);
 
   const chooseLocalModels = async (event) => {
     const files = Array.from(event.target.files || []);
@@ -830,7 +858,9 @@ export default function HarvesterPage() {
     const layout = LOCAL_LAYOUT_ASSEMBLE;
     setLocalLayout(layout);
     setLocalMultiSelect(localFiles.length > 1);
-    setScene(createLocalShowcaseScene(localFiles, urls, { layout }));
+    setLoadStatus(null);
+    setScene(applyShowroomSkin(createLocalShowcaseScene(localFiles, urls, { layout }), showroomSkin));
+    setActivePresetId("custom");
     setAssetLabel(
       localFiles.length > 1
         ? `${localFiles.length} 个本地模型 · 按原坐标装配`
@@ -849,12 +879,12 @@ export default function HarvesterPage() {
 
   const openDemo = () => {
     clearLocalSelection();
-    setScene(createHarvesterScene({
+    setLoadStatus(null);
+    setScene(applyShowroomSkin(createGenericShowcaseScene({
       modelUrl: DEMO_MODEL_URL,
       modelLabel: "示例汽车",
       title: "模型展台 · 示例资产",
-      machineEnabled: false,
-    }));
+    }), showroomSkin));
     setAssetLabel("示例汽车 · 工作区资产");
     setActivePresetId("custom");
     setTwinMode(false);
@@ -868,27 +898,29 @@ export default function HarvesterPage() {
     setMessage(`已应用“${preset.label}”：${preset.description}`);
   };
 
-  const handleRuntimeReady = (runtime) => {
+  const handleRuntimeReady = useCallback((runtime) => {
+    if (runtimeRef.current === runtime) return;
     runtimeRef.current = runtime;
     setRuntimeVersion((value) => value + 1);
-  };
+  }, []);
 
   useEffect(() => {
     const runtime = runtimeRef.current;
     if (!runtime) return undefined;
     const sync = () => {
       const state = runtime.getState();
-      setRuntimeSnapshot({
-        shotId: state.shotId,
-        autoPlay: state.autoPlay,
-        variantId: state.variantId,
+      setRuntimeSnapshot((previous) => {
+        if (previous.shotId === state.shotId && previous.autoPlay === state.autoPlay
+          && previous.variantId === state.variantId) return previous;
+        return { shotId: state.shotId, autoPlay: state.autoPlay, variantId: state.variantId };
       });
     };
     sync();
     return runtime.subscribe(sync);
-  }, [runtimeVersion, liveScene]);
+  }, [runtimeVersion]);
 
   const setShot = (shotId) => {
+    if (!guide.playableIds.includes(shotId)) return;
     runtimeRef.current?.dispatch({ type: "autoplay/set", payload: { value: false } });
     runtimeRef.current?.dispatch({ type: "shot/set", payload: { id: shotId } });
   };
@@ -903,6 +935,16 @@ export default function HarvesterPage() {
   const setVariant = (variantId) => {
     runtimeRef.current?.dispatch({ type: "variant/set", payload: { id: variantId } });
     setScene((previous) => (previous ? { ...previous, defaultVariant: variantId } : previous));
+  };
+
+  const toggleSide = (open) => {
+    setSideOpen(open);
+    if (open && window.matchMedia("(max-width: 780px)").matches) setRailOpen(false);
+  };
+
+  const toggleGuide = (open) => {
+    setRailOpen(open);
+    if (open && window.matchMedia("(max-width: 780px)").matches) setSideOpen(false);
   };
 
   if (!liveScene) {
@@ -923,9 +965,16 @@ export default function HarvesterPage() {
       <SceneViewer
         scene={liveScene}
         mode="showcase"
-        ui={{ header: false, dock: false, models: false, nodes: false, performance: false }}
+        ui={{ header: false, dock: false, models: false, nodes: false, performance: false, loading: false }}
         onRuntimeReady={handleRuntimeReady}
         onModelStatus={handleModelStatus}
+        onSceneApiReady={captureSceneApi}
+        tourShotIds={guide.playableIds}
+        onHotspotSelect={(spot) => {
+          if (!guide.playableIds.includes(spot.shotId)) return;
+          toggleGuide(true);
+          setShot(spot.shotId);
+        }}
         onAssemblyAligned={(result) => {
           if (!result?.ready) {
             setAlignLabel("");
@@ -939,13 +988,13 @@ export default function HarvesterPage() {
             : "";
           const label = `${source} · 抬升 ${lift} m${sizeText}`;
           setAlignLabel(label);
-          setMessage(`自适应贴地完成：${label}`);
         }}
       />
       <ShowroomChrome
         inputRef={inputRef}
         assetLabel={assetLabel}
         scene={liveScene}
+        guide={guide}
         activePresetId={activePresetId}
         activeShotId={runtimeSnapshot.shotId || liveScene.camera?.defaultShot}
         autoPlay={runtimeSnapshot.autoPlay}
@@ -961,15 +1010,16 @@ export default function HarvesterPage() {
         localLayout={localLayout}
         showBounds={showBounds}
         sideOpen={sideOpen}
-        onSideToggle={setSideOpen}
+        onSideToggle={toggleSide}
         railOpen={railOpen}
-        onRailToggle={setRailOpen}
+        onRailToggle={toggleGuide}
         alignLabel={alignLabel}
         onAssemblyMode={applyAssemblyMode}
         onShowroomSkin={applyShowroomSkinChoice}
         onStageSurface={applyStageSurfaceChoice}
         onCustomStageSurface={applyCustomStageSurfaceChoice}
         onVisibilityPreset={applyVisibilityChoice}
+        onMeshDetail={applyMeshDetail}
         onLocalLayout={applyLocalLayout}
         onShowBounds={setShowBounds}
         onChoose={chooseLocalModels}
@@ -980,6 +1030,7 @@ export default function HarvesterPage() {
         onTour={toggleTour}
         onVariant={setVariant}
         onTwinMode={setTwinMode}
+        onFitModels={() => sceneApiRef.current?.focusAllModels()}
       />
     </div>
   );

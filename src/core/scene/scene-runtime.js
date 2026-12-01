@@ -5,6 +5,7 @@ import {
 } from "../machine/harvester-machine.js";
 
 function mergeById(list = [], incoming = []) {
+  if (!incoming.length) return list;
   const map = new Map(list.map((item) => [item.id, item]));
   for (const item of incoming) {
     if (item?.id) map.set(item.id, { ...map.get(item.id), ...item });

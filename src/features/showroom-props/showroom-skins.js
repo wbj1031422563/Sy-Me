@@ -10,13 +10,30 @@ export const SHOWROOM_PROP_TYPES = Object.freeze({
 });
 
 export const SHOWROOM_PROP_TYPE_LIST = Object.freeze(Object.values(SHOWROOM_PROP_TYPES));
+export const PRODUCT_STUDIO_SKIN = "product-studio";
 
 const HALL_CENTER = [2.2, 0, -0.3];
 
 export const SHOWROOM_SKINS = Object.freeze([
   {
+    id: PRODUCT_STUDIO_SKIN,
+    label: "产品影棚",
+    description: "中性柔光、无缝灰底和软阴影，突出车漆、玻璃和轮胎细节。",
+    environment: { background: "#aeb6bf", ambientIntensity: 0.4 },
+    ground: {
+      enabled: true,
+      color: "#8f98a2",
+      metalness: 0.06,
+      roughness: 0.78,
+      grid: null,
+    },
+    stageSurface: "soft-grey",
+    props: null,
+  },
+  {
     id: "amber-hall",
     label: "麦田金馆",
+    stageSurface: "amber-dark",
     description: "暖金灯柱 + 抛光地台 + 顶光 + Logo 幕墙。",
     environment: {
       background: "#120e0a",
@@ -271,15 +288,14 @@ export function applyShowroomSkin(scene, skinId = "amber-hall", options = {}) {
   const next = {
     ...scene,
     showroomSkin: skin.id,
-    extensions: [...preserved, ...propExtensions],
-  };
-
-  if (skin.environment) {
-    next.environment = {
+    stageSurface: skin.environment ? skin.stageSurface || "custom" : scene.stageSurface,
+    environment: {
       ...scene.environment,
       ...skin.environment,
-    };
-  }
+      studioLighting: skin.id === PRODUCT_STUDIO_SKIN,
+    },
+    extensions: [...preserved, ...propExtensions],
+  };
   if (skin.ground) {
     next.ground = {
       ...scene.ground,

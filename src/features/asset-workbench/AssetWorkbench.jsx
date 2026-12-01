@@ -252,6 +252,7 @@ export default function AssetWorkbench() {
   const [motionInspection, setMotionInspection] = useState(null);
   const [busy, setBusy] = useState(false);
   const [performance, setPerformance] = useState(null);
+  const [modelStatus, setModelStatus] = useState(null);
   const [localSceneSavedAt, setLocalSceneSavedAt] = useState(null);
   const [visualLibrary, setVisualLibrary] = useState([]);
   const [message, setMessage] = useState("请选择模型文件开始预处理。");
@@ -1562,6 +1563,7 @@ export default function AssetWorkbench() {
         scene={scene}
         onRuntimeReady={handleRuntimeReady}
         onModelInspect={handleModelInspect}
+        onModelStatus={setModelStatus}
         onPerformance={setPerformance}
         onCaptureReady={handleCaptureReady}
         onSceneApiReady={handleSceneApiReady}
@@ -1737,6 +1739,7 @@ export default function AssetWorkbench() {
         <ScenePerformancePanel
           stats={performance}
           scene={scene}
+          modelStatus={modelStatus}
           onOptimize={optimizePerformance}
           onRestoreQuality={restoreQuality}
           onAutoOptimize={autoOptimizeScene}

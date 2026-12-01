@@ -34,9 +34,9 @@ L2（ratio 0.2 / error 0.005）大件合计 1.24GB → 149MB（12%）。
 产物经 `public/model/harvester-web`（L1）与 `public/model/harvester-web-l2`（L2）
 junction 暴露（均不入库，可随时重跑生成）。
 页面启动时探测这两个目录：L1 可用则优先加载优化版，否则回退原始分件；
-L2 可用时工厂为大件附加 `lodL2Url`，自适应画质降到「性能档」时
-`SceneViewer` 自动切 L2 低模（升档切回 L1），空闲时后台预载 L2 避免切换等待；
-`SceneViewer` 已全局配置 meshopt 解码器。
+L2 可用时，展厅「性能档」里可以在「标准网格」和「轻量网格」之间切换。
+有 L2 的大件按所选档位请求，小件沿用原地址。自动画质调整分辨率和渲染效果，收获机装配的网格精度保持用户所选值。
+`SceneViewer` 按需请求实际使用的 GLB，并支持 meshopt 解码。
 
 ```js
 import { createHarvesterAssemblyScene } from "@/scenes/presets/harvester-preset.js";
@@ -48,6 +48,33 @@ const webScene = createHarvesterAssemblyScene({ mode: "full", partsBase: "/model
 
 展厅侧栏可切换「整机装配 / 精简整机 / 仅割台」。整机优化版约 267MB（原始约 1.3GB），
 内存紧张时请用精简或仅割台。
+
+### 多 GLB 渐进挂载
+
+当场景包含多个独立根模型时，`SceneViewer` 默认每批启动两棵子树。
+父子模型按原关系挂载，当前批的资产加载结束后再启动下一批。可用根模型的 `loadPriority` 指定优先级，数值越小越早启动。
+收获机先加载护罩和轮系，再补齐驾驶室、粮箱等大件及内部结构。工作台和展厅均显示模型加载进度。
+
+默认行为等价于：
+
+```js
+const scene = {
+  renderer: {
+    progressiveModelLoading: true,
+    progressiveModelBatchSize: 2,
+  },
+};
+```
+
+模型数量较少、需要做一次性加载基准测试时，可以显式关闭：
+
+```js
+const scene = {
+  renderer: {
+    progressiveModelLoading: false,
+  },
+};
+```
 
 ## 使用方式
 

@@ -12,6 +12,7 @@ export default function ScenePerformanceProbe({ onUpdate }) {
     trianglesPeak: 0,
     geometriesPeak: 0,
     texturesPeak: 0,
+    interrupted: false,
   });
 
   useEffect(() => {
@@ -22,8 +23,10 @@ export default function ScenePerformanceProbe({ onUpdate }) {
     };
   }, [gl]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const sample = sampleRef.current;
+    // demand 模式两次重绘之间可能隔了整个静置期，不能当成一帧的耗时。
+    if (state.frameloop === "demand" && delta > 0.25) sample.interrupted = true;
     sample.frames += 1;
     const renderCalls = gl.info.render.calls;
     const renderTriangles = gl.info.render.triangles;
@@ -41,7 +44,7 @@ export default function ScenePerformanceProbe({ onUpdate }) {
 
     const duration = elapsed - sample.elapsed;
     onUpdate?.({
-      fps: Math.round(sample.frames / duration),
+      fps: sample.interrupted ? null : Math.round(sample.frames / duration),
       calls: Math.round(gl.info.render.calls / sample.frames),
       triangles: Math.round(gl.info.render.triangles / sample.frames),
       geometries: gl.info.memory.geometries,
@@ -62,6 +65,7 @@ export default function ScenePerformanceProbe({ onUpdate }) {
     sample.trianglesPeak = 0;
     sample.geometriesPeak = 0;
     sample.texturesPeak = 0;
+    sample.interrupted = false;
   });
 
   return null;

@@ -57,6 +57,8 @@ export function normalizeScene(input = {}) {
       toneMapping: source.renderer?.toneMapping || "None",
       exposure: source.renderer?.exposure ?? 1,
       shadows: source.renderer?.shadows ?? true,
+      progressiveModelLoading: source.renderer?.progressiveModelLoading !== false,
+      progressiveModelBatchSize: source.renderer?.progressiveModelBatchSize ?? 2,
     }),
     colorGrade: {
       enabled: source.colorGrade?.enabled ?? true,

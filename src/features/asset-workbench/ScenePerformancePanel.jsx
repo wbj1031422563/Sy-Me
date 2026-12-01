@@ -4,7 +4,23 @@ function formatValue(value) {
   return Number.isFinite(value) ? value.toLocaleString("zh-CN") : "—";
 }
 
-export default function ScenePerformancePanel({ stats, scene, onOptimize, onAutoOptimize, onRestoreQuality }) {
+export default function ScenePerformancePanel({
+  stats,
+  scene,
+  modelStatus,
+  onOptimize,
+  onAutoOptimize,
+  onRestoreQuality,
+}) {
+  const models = Array.isArray(scene?.models) ? scene.models : [];
+  const modelIds = new Set(models.map((model) => model.id));
+  const rootCount = models.filter((model) => !model.parentId || !modelIds.has(model.parentId)).length;
+  const progressiveLoading = scene?.renderer?.progressiveModelLoading !== false && rootCount > 1;
+  const loadingProgress = modelStatus?.total
+    ? `${modelStatus.loaded || 0}/${modelStatus.total}`
+    : progressiveLoading
+      ? `${rootCount} 组根模型`
+      : "标准加载";
   const items = [
     ["FPS", stats?.fps, "帧/秒"],
     ["Draw Call", stats?.calls, "次/帧"],
@@ -41,6 +57,10 @@ export default function ScenePerformancePanel({ stats, scene, onOptimize, onAuto
         <span>采样帧数<strong>{formatValue(stats?.sampleFrames)}</strong><small>{formatValue(stats?.sampleDurationMs)} ms</small></span>
       </div>
       <p className="asset-performance-note">平均值用于判断持续负载，峰值用于定位瞬时卡顿；这里不等于系统 GPU 占用率。</p>
+      <div className="asset-performance-loading">
+        <span>模型加载<strong>{progressiveLoading ? `渐进 · ${loadingProgress}` : loadingProgress}</strong></span>
+        <small>{progressiveLoading ? "父子模型按完整子树挂载，独立根模型完成后再加载下一组" : "当前场景按常规方式挂载模型"}</small>
+      </div>
       <div className={`asset-optimization-plan is-${plan.id}`}>
         <strong>{plan.label}</strong>
         <span>{plan.description}</span>

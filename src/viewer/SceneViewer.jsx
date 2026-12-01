@@ -47,6 +47,7 @@ import { normalizeScene } from "../core/scene/scene-normalize.js";
 import PageThemeControl from "../features/page-theme/PageThemeControl.jsx";
 import { inspectWebGLContext } from "./webgl-info.js";
 import { applyQualityTier, nextQualityTier, resolveModelLodUrl, QUALITY_TIER_LABELS } from "./adaptive-quality.js";
+import { isModelGroupSettled, planModelLoadGroups } from "./progressive-model-load.js";
 import { createSceneRuntime, useSceneRuntime } from "../core/scene/scene-runtime.js";
 import {
   SceneEffectExtensions,
@@ -63,6 +64,7 @@ import ModelMotionDriver from "./ModelMotionDriver.jsx";
 import MotionDiagnostics from "./MotionDiagnostics.jsx";
 import SceneParticles from "./SceneParticles.jsx";
 import ScenePerformanceProbe from "./ScenePerformanceProbe.jsx";
+import { StudioFloor, StudioLighting } from "./ProductStudio.jsx";
 import RgbColorGrade from "./RgbColorGrade.jsx";
 import { describeAnimationClips } from "./animation-clips.js";
 import { VISUAL_LIMITS, resolveCameraConstraints } from "../core/scene/scene-visual-limits.js";
@@ -499,7 +501,7 @@ class ModelLoadBoundary extends Component {
   }
 
   componentDidCatch(error) {
-    this.props.onError?.(this.props.modelId, error);
+    this.props.onError?.(this.props.modelId, error, this.props.modelUrl);
   }
 
   componentDidUpdate(previousProps) {
@@ -740,6 +742,17 @@ function CameraRig({ shot, controlsRef, assemblyLiftY = 0 }) {
     if (!shot) return;
     const lifted = offsetShotByLift(shot, assemblyLiftY);
     const controls = controlsRef.current;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      camera.position.fromArray(lifted.position);
+      if (controls) {
+        controls.target.fromArray(lifted.target);
+        controls.update();
+      } else {
+        camera.lookAt(...lifted.target);
+      }
+      invalidate();
+      return undefined;
+    }
     const from = {
       px: camera.position.x,
       py: camera.position.y,
@@ -770,8 +783,13 @@ function CameraRig({ shot, controlsRef, assemblyLiftY = 0 }) {
         invalidate();
       })
       .start();
+    const stopTween = () => tween.stop();
+    controls?.addEventListener("start", stopTween);
     invalidate();
-    return () => tween.stop();
+    return () => {
+      stopTween();
+      controls?.removeEventListener("start", stopTween);
+    };
   }, [shot, camera, controlsRef, invalidate, assemblyLiftY]);
 
   useFrame(() => {
@@ -783,7 +801,7 @@ function CameraRig({ shot, controlsRef, assemblyLiftY = 0 }) {
 
 /* ---------------- 热点 ---------------- */
 
-function Hotspot({ spot, modelRefs, defaultModelId, active, onToggle, onLookHere, showcase, assemblyLiftY = 0 }) {
+function Hotspot({ spot, modelRefs, defaultModelId, active, onToggle, onLookHere, onSelect, showcase, assemblyLiftY = 0 }) {
   const [worldPos, setWorldPos] = useState(null);
 
   useEffect(() => {
@@ -814,11 +832,12 @@ function Hotspot({ spot, modelRefs, defaultModelId, active, onToggle, onLookHere
           type="button"
           className="viewer-hotspot-dot"
           title={spot.label}
-          onClick={() => onToggle(active ? null : spot.id)}
+          aria-label={spot.label}
+          onClick={() => (onSelect ? onSelect(spot) : onToggle(active ? null : spot.id))}
         >
           <span className="viewer-hotspot-pulse" />
         </button>
-        {active && (
+        {active && !onSelect && (
           <div className="viewer-hotspot-panel">
             <h4>{spot.panel?.title || spot.label}</h4>
             <p>{spot.panel?.body}</p>
@@ -843,6 +862,8 @@ function Hotspot({ spot, modelRefs, defaultModelId, active, onToggle, onLookHere
 function SceneContent({
   scene,
   models,
+  renderModels = models,
+  modelsInfo,
   shot,
   variant,
   hotspots,
@@ -850,6 +871,7 @@ function SceneContent({
   activeHotspot,
   setActiveHotspot,
   onHotspotLookHere,
+  onHotspotSelect,
   onInspect,
   modelRefs,
   controlsRef,
@@ -862,14 +884,17 @@ function SceneContent({
   modelReloadTokens,
   autoRotate,
   showcase = false,
+  showLoading = true,
   onAssemblyAligned,
 }) {
   const env = scene.environment || {};
+  const isProductStudio = env.studioLighting === true;
+  const background = env.background || "#05060a";
   const controlsCfg = scene.controls || {};
   const cameraConstraints = useMemo(() => resolveCameraConstraints(scene.controls), [scene.controls]);
   const stageGroundY = scene.assemblyMeta?.groundY ?? scene.ground?.y ?? 0;
   const defaultModelId = models[0]?.id;
-  const modelById = new Map(models.map((model) => [model.id, model]));
+  const modelById = new Map(renderModels.map((model) => [model.id, model]));
   const childrenById = new Map();
   const assemblyRootRef = useRef(null);
   const adaptiveGround = scene.assemblyMeta?.adaptiveGround !== false
@@ -891,7 +916,7 @@ function SceneContent({
     setAssemblyAlign(null);
   }, [adaptiveGround, fallbackLiftY, scene.id, models.length]);
 
-  models.forEach((model) => {
+  renderModels.forEach((model) => {
     if (!model.parentId || !modelById.has(model.parentId)) return;
     const childrenForParent = childrenById.get(model.parentId) || [];
     childrenForParent.push(model);
@@ -907,11 +932,12 @@ function SceneContent({
       <ModelLoadBoundary
         key={`${entry.id}-${modelReloadTokens?.[entry.id] || 0}`}
         modelId={entry.id}
+        modelUrl={entry.url}
         label={entry.label}
         resetKey={`${entry.url || "empty"}-${modelReloadTokens?.[entry.id] || 0}`}
         onError={onModelError}
       >
-        <Suspense fallback={<ModelLoadingPlaceholder label={entry.label} />}>
+        <Suspense fallback={showLoading ? <ModelLoadingPlaceholder label={entry.label} /> : null}>
           <ModelComponent
             entry={entry}
             dracoPath={scene.dracoDecoderPath || "/draco/"}
@@ -935,14 +961,15 @@ function SceneContent({
     );
   };
 
-  const rootModels = models.filter((model) => !model.parentId || !modelById.has(model.parentId));
+  const rootModels = renderModels.filter((model) => !model.parentId || !modelById.has(model.parentId));
 
   return (
     <>
       <RendererSettings renderer={scene.renderer || {}} />
-      <color attach="background" args={[env.background || "#05060a"]} />
-      <ambientLight intensity={env.ambientIntensity ?? 0.3} />
-      {env.keyLight && (
+      <color attach="background" args={[background]} />
+      {isProductStudio && <StudioLighting />}
+      {!isProductStudio && <ambientLight intensity={env.ambientIntensity ?? 0.3} />}
+      {!isProductStudio && env.keyLight && (
         <directionalLight
           position={env.keyLight.position}
           intensity={env.keyLight.intensity ?? 1}
@@ -950,7 +977,7 @@ function SceneContent({
           castShadow
         />
       )}
-      {env.fillLight && (
+      {!isProductStudio && env.fillLight && (
         <pointLight
           position={env.fillLight.position}
           intensity={env.fillLight.intensity ?? 1}
@@ -958,14 +985,14 @@ function SceneContent({
           distance={env.fillLight.distance ?? 30}
         />
       )}
-      {env.rimLight && (
+      {!isProductStudio && env.rimLight && (
         <directionalLight
           position={env.rimLight.position}
           intensity={env.rimLight.intensity ?? 1}
           color={env.rimLight.color || "#ffffff"}
         />
       )}
-      {(env.preset || env.files) && (
+      {!isProductStudio && (env.preset || env.files) && (
         <Suspense fallback={null}>
           <Environment preset={env.preset} files={env.files} background={false} />
         </Suspense>
@@ -981,7 +1008,17 @@ function SceneContent({
         runtime={runtime}
       />
 
-      <SceneGround config={scene.ground} />
+      {isProductStudio && scene.ground?.enabled ? (
+        <StudioFloor
+          ground={scene.ground}
+          background={background}
+          models={renderModels}
+          modelsInfo={modelsInfo}
+          modelRefs={modelRefs}
+          visibility={visibility}
+          assemblyLiftY={assemblyLiftY}
+        />
+      ) : <SceneGround config={scene.ground} />}
       <SceneParticles config={scene.particles} />
 
       <group ref={assemblyRootRef} name="assembly-root">
@@ -1016,14 +1053,14 @@ function SceneContent({
           <MachineSimTicker enabled={Boolean(scene.machine?.enabled)} runtime={runtime} />
           <HarvesterAnimationDriver
             modelRefs={modelRefs}
-            modelId={models[0]?.id}
-            modelIds={models.map((model) => model.id)}
+            modelId={renderModels[0]?.id}
+            modelIds={renderModels.map((model) => model.id)}
             machine={machine}
           />
         </>
       )}
 
-      {env.contactShadow && (
+      {!isProductStudio && env.contactShadow && (
         <ContactShadows
           position={env.contactShadowPosition || [0, 0.02, 0]}
           opacity={0.55}
@@ -1034,7 +1071,10 @@ function SceneContent({
         />
       )}
 
-      <SceneEffects config={{ ...(scene.effects || {}), colorGrade: scene.colorGrade }} />
+      <SceneEffects config={isProductStudio && (!scene.visualPreset || scene.visualPreset === "custom")
+        ? { enabled: scene.effects?.enabled, smaa: scene.effects?.smaa }
+        : { ...scene.effects, colorGrade: scene.colorGrade }}
+      />
 
       {hotspots.map((spot) => (
         <Hotspot
@@ -1044,7 +1084,8 @@ function SceneContent({
           defaultModelId={defaultModelId}
           showcase={showcase}
           onLookHere={onHotspotLookHere}
-          active={activeHotspot === spot.id}
+          onSelect={spot.shotId ? onHotspotSelect : undefined}
+          active={onHotspotSelect && spot.shotId ? spot.shotId === shot?.id : activeHotspot === spot.id}
           onToggle={setActiveHotspot}
           assemblyLiftY={adaptiveGround ? assemblyLiftY : 0}
         />
@@ -1059,12 +1100,17 @@ function SceneContent({
         ref={controlsRef}
         makeDefault
         autoRotate={autoRotate}
+        onStart={() => {
+          if (runtime.getState().autoPlay) {
+            runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
+          }
+        }}
         autoRotateSpeed={controlsCfg.autoRotateSpeed ?? 0.6}
         enableDamping
         dampingFactor={0.08}
         enablePan={controlsCfg.enablePan ?? true}
-        minDistance={controlsCfg.minDistance ?? 1.5}
-        maxDistance={controlsCfg.maxDistance ?? 12}
+        minDistance={Math.min(controlsCfg.minDistance ?? 1.5, shot?.fitDistance ?? Infinity)}
+        maxDistance={Math.max(controlsCfg.maxDistance ?? 12, shot?.fitDistance ?? 0)}
         maxPolarAngle={controlsCfg.maxPolarAngle ?? cameraConstraints.maxPolarAngle}
       />
       <CameraGroundGuard
@@ -1164,13 +1210,27 @@ function ModelPanel({
   );
 }
 
-function ViewerPerformancePanel({ stats, models, modelsInfo, renderInfo, adaptiveQuality, qualityTier, onToggleAdaptive, open, onOpenChange }) {
+function ViewerPerformancePanel({
+  stats,
+  models,
+  modelsInfo,
+  renderInfo,
+  adaptiveQuality,
+  qualityTier,
+  progressiveLoading,
+  progressiveRootCount,
+  progressiveRootTotal,
+  onToggleAdaptive,
+  open,
+  onOpenChange,
+}) {
   const loadedCount = models.filter((model) => modelsInfo[model.id]).length;
   const fps = stats?.fps;
-  const tone = !stats ? "is-pending" : fps < 30 ? "is-danger" : fps < 45 ? "is-warning" : "is-ready";
+  const hasFrameRate = Number.isFinite(fps);
+  const tone = !hasFrameRate ? "is-pending" : fps < 30 ? "is-danger" : fps < 45 ? "is-warning" : "is-ready";
   const advice = !stats
     ? "正在采集渲染数据。"
-    : fps < 30
+    : hasFrameRate && fps < 30
       ? "帧率偏低，建议关闭高成本灯光、后期或粒子。"
       : stats.triangles > 5000000
         ? "三角面较高，建议准备减面或 LOD 版本。"
@@ -1183,7 +1243,7 @@ function ViewerPerformancePanel({ stats, models, modelsInfo, renderInfo, adaptiv
     <aside className={`scene-viewer-performance ${open ? "is-open" : ""}`} aria-label="实时性能监控">
       <button type="button" className="scene-viewer-performance-toggle" onClick={() => onOpenChange((value) => !value)}>
         <span>性能监控</span>
-        <strong className={tone}>{stats ? `${format(fps)} FPS` : "采集中"}</strong>
+        <strong className={tone}>{hasFrameRate ? `${format(fps)} FPS` : "采集中"}</strong>
         <span>{open ? "−" : "+"}</span>
       </button>
       {open && (
@@ -1200,6 +1260,10 @@ function ViewerPerformancePanel({ stats, models, modelsInfo, renderInfo, adaptiv
             <span>采样帧数<strong>{format(stats?.sampleFrames)}</strong><small>{format(stats?.sampleDurationMs)} ms</small></span>
           </div>
           <p className="scene-viewer-performance-note">平均值用于判断持续负载，峰值用于定位瞬时卡顿；这里不等于系统 GPU 占用率。</p>
+          <div className="scene-viewer-loading-info">
+            <span>模型加载<strong>{progressiveLoading ? `渐进 ${progressiveRootCount}/${progressiveRootTotal}` : "标准加载"}</strong></span>
+            <small>{progressiveLoading ? "完成一组解析后再挂载下一组，降低首屏峰值" : "当前场景按常规方式挂载模型"}</small>
+          </div>
           <p className={`scene-viewer-performance-advice ${tone}`}>{advice}</p>
           <div className="scene-viewer-render-info" title={renderInfo?.renderer || "等待渲染器信息"}>
             <span>渲染后端</span>
@@ -1315,6 +1379,8 @@ export default function SceneViewer({
   selectedNodeIds = {},
   onNodeSelect,
   onSceneApiReady,
+  onHotspotSelect,
+  tourShotIds,
 }) {
   const isShowcase = mode === "showcase";
   const uiFlags = useMemo(
@@ -1346,7 +1412,7 @@ export default function SceneViewer({
   const controlsRef = useRef(null);
   const rendererContextCleanupRef = useRef(null);
   const captureRequestRef = useRef(null);
-  const [modelErrors, setModelErrors] = useState({});
+  const [modelFailures, setModelFailures] = useState({});
   const [modelReloadTokens, setModelReloadTokens] = useState({});
   const [performanceStats, setPerformanceStats] = useState(null);
   const [renderInfo, setRenderInfo] = useState(null);
@@ -1359,44 +1425,62 @@ export default function SceneViewer({
   const [presentationMode, setPresentationMode] = useState(false);
   const [constrainedRenderer, setConstrainedRenderer] = useState(false);
 
+  const adaptiveModelLod = adaptiveQuality && normalizedScene.renderer?.adaptiveModelLod !== false;
   const models = useMemo(() => normalizedScene.models.map((model) => {
     // LOD：自适应性能档切 L2 低模（从 normalizedScene 重算，升档自动回到 L1）
-    const lodUrl = resolveModelLodUrl(model, { tier: qualityTier, adaptive: adaptiveQuality });
+    const lodUrl = resolveModelLodUrl(model, { tier: qualityTier, adaptive: adaptiveModelLod });
     const withLod = lodUrl !== model.url ? { ...model, url: lodUrl } : model;
     const override = nodeVisibility[model.id];
     return override
       ? { ...withLod, nodeVisibility: { ...withLod.nodeVisibility, ...override } }
       : withLod;
-  }), [nodeVisibility, normalizedScene.models, qualityTier, adaptiveQuality]);
+  }), [nodeVisibility, normalizedScene.models, qualityTier, adaptiveModelLod]);
+  const modelErrors = useMemo(() => Object.fromEntries(models.flatMap(({ id, url }) => {
+    const failure = modelFailures[id];
+    return failure && failure.url === url ? [[id, failure.message]] : [];
+  })), [modelFailures, models]);
 
-  // 空闲预载 L2 低模：性能档首次降档时无需等待网络（useGLTF 缓存后切换即时）
+  const modelGroups = useMemo(() => planModelLoadGroups(models), [models]);
+  const progressiveRootTotal = modelGroups.length;
+  const progressiveLoading = normalizedScene.renderer?.progressiveModelLoading !== false
+    && progressiveRootTotal > 1;
+  const progressiveBatchSize = Math.min(
+    4,
+    Math.max(1, Math.floor(Number(normalizedScene.renderer?.progressiveModelBatchSize) || 2))
+  );
+  const progressiveModelKey = useMemo(() => JSON.stringify(
+    modelGroups.map((group) => group.map(({ id, parentId, url }) => [id, parentId, url]))
+  ), [modelGroups]);
+  const planKey = `${progressiveBatchSize}:${progressiveModelKey}`;
+  const [mountedPlan, setMountedPlan] = useState(null);
+  const progressiveRootCount = progressiveLoading
+    ? mountedPlan?.key === planKey ? mountedPlan.count : Math.min(progressiveBatchSize, progressiveRootTotal)
+    : progressiveRootTotal;
+
+  const mountedModelIds = useMemo(() => {
+    return new Set(modelGroups.slice(0, progressiveRootCount).flatMap((group) => group.map(({ id }) => id)));
+  }, [modelGroups, progressiveRootCount]);
+  const renderModels = useMemo(
+    () => models.filter((model) => mountedModelIds.has(model.id)),
+    [models, mountedModelIds]
+  );
+
+  const activeGroupsSettled = modelGroups.slice(0, progressiveRootCount)
+    .every((group) => isModelGroupSettled(group, modelsInfo, modelErrors));
   useEffect(() => {
-    if (!adaptiveQuality) return undefined;
-    const l2Urls = normalizedScene.models.map((m) => m?.lodL2Url).filter(Boolean);
-    if (l2Urls.length === 0) return undefined;
-    let cancelled = false;
-    const preloadAll = () => {
-      if (cancelled) return;
-      l2Urls.forEach((url) => useGLTF.preload(url, normalizedScene.dracoDecoderPath || "/draco/"));
-    };
-    const idleId = typeof window !== "undefined" && window.requestIdleCallback
-      ? window.requestIdleCallback(preloadAll, { timeout: 12000 })
-      : setTimeout(preloadAll, 10000);
-    return () => {
-      cancelled = true;
-      if (typeof window !== "undefined" && window.requestIdleCallback && window.cancelIdleCallback) {
-        window.cancelIdleCallback(idleId);
-      } else {
-        clearTimeout(idleId);
-      }
-    };
-  }, [normalizedScene.models, normalizedScene.dracoDecoderPath, adaptiveQuality]);
+    if (!progressiveLoading || !activeGroupsSettled || progressiveRootCount >= progressiveRootTotal) return undefined;
+    // 留出一帧以上给浏览器显示已就绪的部件，再启动下一批。
+    const timer = setTimeout(() => setMountedPlan({
+      key: planKey,
+      count: Math.min(progressiveRootTotal, progressiveRootCount + progressiveBatchSize),
+    }), 60);
+    return () => clearTimeout(timer);
+  }, [activeGroupsSettled, planKey, progressiveBatchSize, progressiveLoading, progressiveRootCount, progressiveRootTotal]);
 
+  const sourceModelKey = JSON.stringify(normalizedScene.models.map(({ id, url }) => [id, url]));
   useEffect(() => {
     setNodeVisibility({});
-    setModelErrors({});
-    setModelReloadTokens({});
-  }, [normalizedScene.models]);
+  }, [sourceModelKey]);
 
   useEffect(() => {
     if (!onModelStatus) return undefined;
@@ -1407,15 +1491,18 @@ export default function SceneViewer({
         label: model.label || model.id,
         message: modelErrors[model.id],
       }));
-    const loaded = models.filter((model) => modelsInfo[model.id] && !modelErrors[model.id]).length;
+    const loadedIds = renderModels
+      .filter((model) => model.url && modelsInfo[model.id]?.loadedUrl === model.url && !modelErrors[model.id])
+      .map((model) => model.id);
     onModelStatus({
       total: models.length,
-      loaded,
+      loaded: loadedIds.length,
+      loadedIds,
       failed,
-      pending: Math.max(0, models.length - loaded - failed.length),
+      pending: Math.max(0, models.length - loadedIds.length - failed.length),
     });
     return undefined;
-  }, [models, modelsInfo, modelErrors, onModelStatus]);
+  }, [models, modelsInfo, modelErrors, onModelStatus, renderModels]);
 
   useEffect(() => {
     setAutoRotate(Boolean(normalizedScene.controls?.autoRotate));
@@ -1425,7 +1512,7 @@ export default function SceneViewer({
     setAdaptiveQuality(normalizedScene.renderer?.adaptiveQuality !== false);
     setQualityTier("high");
     qualityCountersRef.current = { down: 0, up: 0 };
-  }, [normalizedScene.models, normalizedScene.renderer?.adaptiveQuality]);
+  }, [normalizedScene.renderer?.adaptiveQuality]);
 
   useEffect(() => {
     if (!presentationMode) return undefined;
@@ -1477,14 +1564,10 @@ export default function SceneViewer({
     },
   }), []);
 
-  useEffect(() => {
-    onSceneApiReady?.(sceneApi);
-  }, [onSceneApiReady, sceneApi]);
-
   const handleInspect = useCallback((id, info, url) => {
-    runtime.dispatch({ type: "model/inspected", payload: { id, info } });
-    setModelErrors((previous) => {
-      if (!previous[id]) return previous;
+    runtime.dispatch({ type: "model/inspected", payload: { id, info: { ...info, loadedUrl: url } } });
+    setModelFailures((previous) => {
+      if (!previous[id] || previous[id].url !== url) return previous;
       const next = { ...previous };
       delete next[id];
       return next;
@@ -1492,21 +1575,25 @@ export default function SceneViewer({
     onModelInspect?.(id, info, url);
   }, [onModelInspect, runtime]);
 
-  const handleModelError = useCallback((id, error) => {
+  const handleModelError = useCallback((id, error, url) => {
     const message = String(error?.message || "无法解析模型文件")
       .replace(/\s+/g, " ")
       .slice(0, 120);
-    setModelErrors((previous) => ({ ...previous, [id]: message || "无法解析模型文件" }));
+    setModelFailures((previous) => ({
+      ...previous,
+      [id]: { url, message: message || "无法解析模型文件" },
+    }));
   }, []);
 
   const handlePerformance = useCallback((stats) => {
     setPerformanceStats(stats);
     onPerformance?.(stats);
-    if (!adaptiveQuality) return;
+    if (!adaptiveQuality || !Number.isFinite(stats.fps)
+      || (progressiveLoading && (progressiveRootCount < progressiveRootTotal || !activeGroupsSettled))) return;
     const result = nextQualityTier(qualityTier, stats, qualityCountersRef.current);
     qualityCountersRef.current = result.counters;
     if (result.tier !== qualityTier) setQualityTier(result.tier);
-  }, [adaptiveQuality, onPerformance, qualityTier]);
+  }, [activeGroupsSettled, adaptiveQuality, onPerformance, progressiveLoading, progressiveRootCount, progressiveRootTotal, qualityTier]);
 
   const toggleAdaptiveQuality = useCallback(() => {
     setAdaptiveQuality((enabled) => {
@@ -1556,7 +1643,7 @@ export default function SceneViewer({
   const retryModel = useCallback((id) => {
     const model = models.find((item) => item.id === id);
     if (model?.url) useGLTF.clear(model.url);
-    setModelErrors((previous) => {
+    setModelFailures((previous) => {
       if (!previous[id]) return previous;
       const next = { ...previous };
       delete next[id];
@@ -1578,10 +1665,15 @@ export default function SceneViewer({
     return merged.map((s) => ({ target: [0, 0, 0], ...s }));
   }, [normalizedScene.shots, parsedShots]);
 
-  const hotspots = useMemo(
-    () => mergeById(normalizedScene.hotspots, parsedHotspots),
-    [normalizedScene.hotspots, parsedHotspots]
-  );
+  const hotspots = useMemo(() => {
+    const activeModels = new Map(renderModels.map((model) => [model.id, model]));
+    return mergeById(normalizedScene.hotspots, parsedHotspots).filter((spot) => {
+      if (!spot.modelId) return true;
+      const model = activeModels.get(spot.modelId);
+      return model?.url && visibility[spot.modelId] !== false
+        && modelsInfo[spot.modelId]?.loadedUrl === model.url && !modelErrors[spot.modelId];
+    });
+  }, [modelErrors, modelsInfo, normalizedScene.hotspots, parsedHotspots, renderModels, visibility]);
 
   const variants = normalizedScene.materialVariants;
 
@@ -1596,23 +1688,30 @@ export default function SceneViewer({
 
   // 机位序列自动巡演（优先使用 scene.tour.shotIds，否则按 shots 顺序）
   useEffect(() => {
-    if (!autoPlay || shots.length < 2) return;
-    const tourIds = Array.isArray(normalizedScene.tour?.shotIds) && normalizedScene.tour.shotIds.length > 1
-      ? normalizedScene.tour.shotIds.filter((id) => shots.some((shot) => shot.id === id))
-      : shots.map((shot) => shot.id);
-    if (tourIds.length < 2) return;
+    if (!autoPlay) return;
+    const configuredIds = normalizedScene.tour?.shotIds;
+    const allowedIds = tourShotIds ?? (configuredIds?.length ? configuredIds : shots.map((shot) => shot.id));
+    const tourIds = allowedIds.filter((id) => shots.some((shot) => shot.id === id));
+    if (normalizedScene.tour?.enabled === false || tourIds.length < 2) {
+      runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
+      return;
+    }
     const intervalMs = normalizedScene.tour?.intervalMs || 3800;
     const timer = setInterval(() => {
       const currentShotId = runtime.getState().shotId;
-      const idx = tourIds.findIndex((id) => id === currentShotId);
-      const nextId = tourIds[(idx + 1 + tourIds.length) % tourIds.length];
+      const idx = tourIds.indexOf(currentShotId);
+      if (idx === tourIds.length - 1 && normalizedScene.tour?.loop === false) {
+        runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
+        return;
+      }
+      const nextId = tourIds[(idx + 1) % tourIds.length];
       runtime.dispatch({
         type: "shot/set",
         payload: { id: nextId },
       });
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [autoPlay, normalizedScene.tour, runtime, shots]);
+  }, [autoPlay, normalizedScene.tour, runtime, shots, tourShotIds]);
 
   useEffect(() => {
     if (!isShowcase || !normalizedScene.tour?.autoStart || shots.length < 2) return;
@@ -1662,15 +1761,25 @@ export default function SceneViewer({
     if (cam?.object) {
       dir.copy(cam.object.position).sub(cam.target).normalize();
     }
-    const pos = center.clone().add(dir.multiplyScalar(radius * 2.35));
+    const camera = cam?.object;
+    const verticalHalfFov = THREE.MathUtils.degToRad(camera?.fov ?? 40) / 2;
+    const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * (camera?.aspect || 1));
+    const distance = radius * 1.08 / Math.sin(Math.min(verticalHalfFov, horizontalHalfFov));
+    const pos = center.clone().addScaledVector(dir, distance);
     focusShot.current = {
       id: "__focus_all",
       position: pos.toArray(),
       target: center.toArray(),
+      fitDistance: distance,
       durationMs: 1200,
     };
+    runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
     runtime.dispatch({ type: "shot/set", payload: { id: "__focus_all" } });
   }, [models, runtime, visibility]);
+
+  useEffect(() => {
+    onSceneApiReady?.({ ...sceneApi, focusAllModels });
+  }, [focusAllModels, onSceneApiReady, sceneApi]);
 
   const activeShot = shotId?.startsWith("__focus_") ? focusShot.current : shot;
   const renderScene = useMemo(
@@ -1781,7 +1890,6 @@ export default function SceneViewer({
   }, [normalizedScene.title, requestCapture]);
 
   const continuousRender = autoRotate
-    || autoPlay
     || Boolean(motionPreview?.playing || motionPreview?.clipPlaying)
     || performancePanelOpen
     || machine?.state === "driving"
@@ -1832,6 +1940,8 @@ export default function SceneViewer({
         <SceneContent
           scene={renderScene}
           models={models}
+          renderModels={renderModels}
+          modelsInfo={modelsInfo}
           shot={activeShot}
           variant={variant}
           hotspots={hotspots}
@@ -1844,6 +1954,7 @@ export default function SceneViewer({
             })
           }
           onHotspotLookHere={lookAtHotspotShot}
+          onHotspotSelect={onHotspotSelect}
           onInspect={handleInspect}
           modelRefs={modelRefs}
           controlsRef={controlsRef}
@@ -1856,10 +1967,11 @@ export default function SceneViewer({
           modelReloadTokens={modelReloadTokens}
           autoRotate={autoRotate}
           showcase={isShowcase}
+          showLoading={uiFlags.loading !== false}
           onAssemblyAligned={onAssemblyAligned}
         />
       </Canvas>
-      <Loader />
+      {uiFlags.loading !== false && <Loader />}
       {rendererContextStatus === "lost" && (
         <div className="scene-viewer-context-overlay" role="alert">
           <div>
@@ -1955,6 +2067,9 @@ export default function SceneViewer({
             renderInfo={renderInfo}
             adaptiveQuality={adaptiveQuality}
             qualityTier={qualityTier}
+            progressiveLoading={progressiveLoading}
+            progressiveRootCount={progressiveRootCount}
+            progressiveRootTotal={progressiveRootTotal}
             onToggleAdaptive={toggleAdaptiveQuality}
             open={performancePanelOpen}
             onOpenChange={setPerformancePanelOpen}

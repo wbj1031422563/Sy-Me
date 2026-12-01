@@ -21,6 +21,31 @@ import { recommendAssemblyCamera } from "../../core/scene/scene-visual-limits.js
 
 export const HARVESTER_MODEL_PLACEHOLDER = "/model/收获机.glb";
 
+const EXTERIOR_LOAD_ORDER = [
+  "part-021-covers",
+  "part-018-wheels",
+  "part-022-grain-tank",
+  "part-003-cab",
+  "part-023-engine-cover",
+  "part-015-unload",
+  "part-001-header",
+];
+const exteriorPriority = new Map(EXTERIOR_LOAD_ORDER.map((id, index) => [id, index]));
+
+export function applyHarvesterMeshDetail(scene, detail) {
+  if (!scene?.models?.some((model) => model.lodL2Url)) return scene;
+  const meshDetail = detail === "light" ? "light" : "standard";
+  if (scene.assemblyMeta?.meshDetail === meshDetail) return scene;
+  return {
+    ...scene,
+    assemblyMeta: { ...scene.assemblyMeta, meshDetail },
+    models: scene.models.map((model) => {
+      if (!model.lodL2Url || !model.lodL1Url) return model;
+      return { ...model, url: meshDetail === "light" ? model.lodL2Url : model.lodL1Url };
+    }),
+  };
+}
+
 export {
   HARVESTER_PARTS,
   HARVESTER_PARTS_BASE,
@@ -559,9 +584,13 @@ export function createHarvesterAssemblyScene({
     id: part.id,
     label: part.label,
     url: encodeHarvesterPartUrl(part.file, partsBase),
-    // 大件附 L2 低模地址：自适应性能档降档时由 SceneViewer 切换
+    loadPriority: exteriorPriority.get(part.id),
+    // 保存两档原始地址，展厅按显式选择切换，其他分件继续使用原地址。
     ...(partsL2Base && hasHarvesterPartL2(part)
-      ? { lodL2Url: encodeHarvesterPartUrl(part.file, partsL2Base) }
+      ? {
+        lodL1Url: encodeHarvesterPartUrl(part.file, partsBase),
+        lodL2Url: encodeHarvesterPartUrl(part.file, partsL2Base),
+      }
       : {}),
     position: [0, 0, 0],
     rotation: [0, 0, 0],
@@ -648,6 +677,7 @@ export function createHarvesterAssemblyScene({
     ...base,
     id: mode === "core" ? "harvester-assembly-core" : "harvester-assembly",
     assemblyMode: mode,
+    defaultVariant: "original",
     assemblyMeta: {
       transformSource: "embedded-glb-world",
       adaptiveGround: true,
@@ -656,6 +686,7 @@ export function createHarvesterAssemblyScene({
       // 测量完成前的兜底抬升；实际以轮底 AABB 为准
       groundOffset: [...groundOffset],
       partCount: summary.count,
+      meshDetail: "standard",
       approxSizeMB: summary.sizeMB,
       note: "CAD world coords; runtime adaptive ground lift from wheel bottoms.",
     },
@@ -686,25 +717,25 @@ export function createHarvesterAssemblyScene({
       shadows: false,
       antialias: false,
       textureAnisotropy: 4,
+      adaptiveModelLod: false,
     },
     effects: {
       ...base.effects,
       enabled: true,
       smaa: { enabled: true },
     },
-    shots: assemblyShots,
-    hotspots: (base.hotspots || []).map((spot) => {
-      const offsets = {
-        cab: [0.7, 2.4, -0.4],
-        header: [-2.8, 0.8, 0.4],
-        grain: [1.8, 2.6, -2],
-        unload: [5.5, 1.8, -1.2],
-        wheels: [2.3, 0.9, 0.5],
+    shots: assemblyShots.filter(({ id }) => id !== "header-close" || parts.some((part) => part.id === "part-001-header")),
+    hotspots: base.hotspots.flatMap((spot) => {
+      const anchors = {
+        cab: { modelId: "part-003-cab", position: [0.7, 2.4, -0.4] },
+        header: { modelId: "part-001-header", position: [-2.8, 0.8, 0.4] },
+        grain: { modelId: "part-022-grain-tank", position: [1.8, 2.6, -2] },
+        unload: { modelId: "part-015-unload", position: [5.5, 1.8, -1.2] },
+        wheels: { modelId: "part-018-wheels", position: [2.3, 0.9, 0.5], shotId: "wheels-close" },
       };
-      return {
-        ...spot,
-        offset: offsets[spot.id] || spot.offset,
-      };
+      const anchor = anchors[spot.id];
+      if (!anchor || !parts.some((part) => part.id === anchor.modelId)) return [];
+      return [{ ...spot, ...anchor, anchor: "world" }];
     }),
   };
 

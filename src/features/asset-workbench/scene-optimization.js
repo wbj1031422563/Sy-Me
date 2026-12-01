@@ -10,9 +10,9 @@ export function getOptimizationAdvice(stats, scene = {}) {
   if (!stats) {
     return ["正在采集实时数据，完成后会给出针对当前场景的建议。"];
   }
-  if (stats.fps < 30) {
+  if (Number.isFinite(stats.fps) && stats.fps < 30) {
     advice.push("帧率偏低：建议关闭阴影、后期和粒子，并将 DPR 降到 1.0。");
-  } else if (stats.fps < 45) {
+  } else if (Number.isFinite(stats.fps) && stats.fps < 45) {
     advice.push("帧率低于 45：建议降低 DPR，优先关闭高成本后期效果。");
   }
   if (stats.triangles > 5000000) {
