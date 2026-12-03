@@ -33,6 +33,7 @@ import ModelAssemblyPanel from "./ModelAssemblyPanel.jsx";
 import AssemblyPresetPanel from "./AssemblyPresetPanel.jsx";
 import ModelHierarchyPanel from "./ModelHierarchyPanel.jsx";
 import BatchModelLoadPanel from "./BatchModelLoadPanel.jsx";
+import VehicleMotionPanel from "./VehicleMotionPanel.jsx";
 import WarehouseAssetPanel from "./WarehouseAssetPanel.jsx";
 import ToolboxSettingsPanel from "./ToolboxSettingsPanel.jsx";
 import { consumeLocalAsset } from "./local-asset-session.js";
@@ -288,6 +289,7 @@ export default function AssetWorkbench() {
     resetVersion: 0,
   });
   const [motionInspection, setMotionInspection] = useState(null);
+  const [vehicleMotionResetVersion, setVehicleMotionResetVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [performance, setPerformance] = useState(null);
   const [modelStatus, setModelStatus] = useState(null);
@@ -543,6 +545,22 @@ export default function AssetWorkbench() {
       resetVersion: state.resetVersion + 1,
     }));
     setMessage("全部动作已复位。");
+  };
+
+  const updateVehicleMotion = (patch) => {
+    updateVisualScene((previous) => ({
+      ...previous,
+      vehicleMotion: {
+        ...(previous.vehicleMotion || {}),
+        ...patch,
+      },
+    }));
+  };
+
+  const resetVehicleMotion = () => {
+    setVehicleMotionResetVersion((value) => value + 1);
+    updateVehicleMotion({ playing: false });
+    setMessage("整车运动已暂停并复位。 ");
   };
 
   const captureScene = async () => {
@@ -1754,6 +1772,8 @@ export default function AssetWorkbench() {
           const previewModel = activeMotionModel || activeModel;
           return previewModel ? { ...motionPreview, modelId: previewModel.id } : null;
         })()}
+        vehicleMotion={{ ...(scene.vehicleMotion || {}), resetVersion: vehicleMotionResetVersion }}
+        onVehicleMotionStop={() => updateVehicleMotion({ playing: false })}
       />
 
       <aside className={`asset-workbench-panel ${compactToolbox ? "is-compact" : ""} ${panelOpen ? "" : "is-collapsed"}`}>
@@ -2024,6 +2044,12 @@ export default function AssetWorkbench() {
             ＋ 新增模型槽位
           </button>
         </section>
+
+        <VehicleMotionPanel
+          config={scene.vehicleMotion}
+          onChange={updateVehicleMotion}
+          onReset={resetVehicleMotion}
+        />
 
         <WarehouseAssetPanel
           scene={scene}

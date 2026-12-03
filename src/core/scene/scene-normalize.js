@@ -25,6 +25,7 @@ export function normalizeScene(input = {}) {
   const rawVariants = Array.isArray(source.materialVariants)
     ? source.materialVariants
     : [];
+  const rawVehicleMotion = source.vehicleMotion || {};
 
   return {
     ...source,
@@ -85,6 +86,16 @@ export function normalizeScene(input = {}) {
     controls: {
       ...(source.controls || {}),
       autoRotate: source.controls?.autoRotate ?? false,
+    },
+    vehicleMotion: {
+      enabled: rawVehicleMotion.enabled ?? false,
+      playing: rawVehicleMotion.playing ?? false,
+      mode: rawVehicleMotion.mode === "rotate" ? "rotate" : "drive",
+      speed: Math.min(8, Math.max(0.05, Number(rawVehicleMotion.speed) || 1.2)),
+      rotationSpeed: Math.min(6.28, Math.max(0.05, Number(rawVehicleMotion.rotationSpeed) || 0.65)),
+      direction: rawVehicleMotion.direction === -1 ? -1 : 1,
+      pathLength: Math.min(40, Math.max(2, Number(rawVehicleMotion.pathLength) || 8)),
+      loop: rawVehicleMotion.loop !== false,
     },
     ground: source.ground ? clampGround(source.ground) : source.ground,
     shots: Array.isArray(source.shots) ? source.shots.map((shot) => clampShot(shot)) : [],

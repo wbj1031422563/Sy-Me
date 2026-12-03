@@ -55,6 +55,7 @@ import {
 } from "../core/scene/SceneExtensionLayer.jsx";
 import MachinePanel from "./MachinePanel.jsx";
 import HarvesterAnimationDriver from "./HarvesterAnimationDriver.jsx";
+import VehicleMotionDriver from "./VehicleMotionDriver.jsx";
 import MachineSimTicker from "./MachineSimTicker.jsx";
 import AssemblyGroundAligner from "./AssemblyGroundAligner.jsx";
 import AssemblyBoundsOverlay from "./AssemblyBoundsOverlay.jsx";
@@ -896,6 +897,8 @@ function SceneContent({
   runtime,
   machine,
   motionPreview,
+  vehicleMotion,
+  onVehicleMotionStop,
   selectedNodeIds,
   onNodeSelect,
   onModelError,
@@ -1077,6 +1080,13 @@ function SceneContent({
           />
         </>
       )}
+
+      <VehicleMotionDriver
+        rootRef={assemblyRootRef}
+        config={vehicleMotion || scene.vehicleMotion}
+        motionKey={models.map((model) => `${model.id}:${model.url || ""}`).join("|")}
+        onStop={() => onVehicleMotionStop?.()}
+      />
 
       {!isProductStudio && env.contactShadow && (
         <ContactShadows
@@ -1394,6 +1404,8 @@ export default function SceneViewer({
   onModelStatus,
   onAssemblyAligned,
   motionPreview,
+  vehicleMotion,
+  onVehicleMotionStop,
   onPerformance,
   onCaptureReady,
   selectedNodeIds = {},
@@ -1986,6 +1998,8 @@ export default function SceneViewer({
           runtime={runtime}
           machine={machine}
           motionPreview={motionPreview}
+          vehicleMotion={vehicleMotion}
+          onVehicleMotionStop={onVehicleMotionStop}
           selectedNodeIds={selectedNodeIds}
           onNodeSelect={onNodeSelect}
           onModelError={handleModelError}

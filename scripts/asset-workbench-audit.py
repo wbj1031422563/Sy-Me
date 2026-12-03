@@ -51,6 +51,13 @@ with sync_playwright() as playwright:
     assert not panel.evaluate("(node) => node.classList.contains('is-collapsed')")
     print("panel focus mode: ok")
 
+    page.get_by_role("button", name="播放整车").click()
+    page.wait_for_timeout(350)
+    assert page.get_by_role("button", name="暂停整车").is_visible()
+    page.get_by_role("button", name="暂停整车").click()
+    assert page.get_by_role("button", name="播放整车").is_visible()
+    print("vehicle motion controls: ok")
+
     hierarchy = page.locator(".asset-model-hierarchy")
     collapsed_rows = hierarchy.locator(".asset-node-tree-row").count()
     hierarchy.locator(".asset-node-tree-toolbar button").filter(has_text="展开").click()
