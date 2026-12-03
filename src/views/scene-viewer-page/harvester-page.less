@@ -155,7 +155,7 @@
   > div:first-child {
     display: grid;
     gap: 4px;
-    max-width: min(460px, calc(100vw - 44px));
+    max-width: min(360px, calc(100vw - 44px));
     padding: 12px 14px;
     border: 1px solid var(--page-border);
     border-radius: 14px;
@@ -347,6 +347,84 @@
   }
 }
 
+.harvester-showroom-part-panel {
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  summary strong {
+    overflow: hidden;
+    color: var(--page-text);
+    font-size: 11px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.harvester-showroom-part-body {
+  padding: 0 10px 11px;
+
+  p {
+    margin: 8px 0 10px;
+    color: var(--page-muted);
+    font-size: 10px;
+    line-height: 1.6;
+  }
+}
+
+.harvester-showroom-part-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--page-accent);
+  font-size: 10px;
+
+  small { color: var(--page-muted); font-size: 9px; }
+}
+
+.harvester-showroom-part-specs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+
+  div {
+    min-width: 0;
+    padding: 6px;
+    border: 1px solid color-mix(in srgb, var(--page-border) 80%, transparent);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--page-accent) 5%, transparent);
+  }
+
+  dt { color: var(--page-muted); font-size: 8px; }
+  dd { overflow: hidden; margin: 3px 0 0; color: var(--page-text); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.harvester-showroom-part-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 10px;
+
+  button {
+    padding: 7px 8px;
+    border: 1px solid var(--page-border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--page-accent) 10%, transparent);
+    color: var(--page-accent);
+    cursor: pointer;
+    font: inherit;
+    font-size: 10px;
+  }
+
+  button:hover { border-color: var(--page-accent); }
+  button.is-subtle { background: transparent; color: var(--page-muted); }
+}
+
 .harvester-showroom-panel-body {
   display: grid;
   gap: 4px;
@@ -468,6 +546,44 @@
 
 .harvester-showroom-load-status.is-error {
   color: #f1c77f;
+}
+
+.harvester-showroom-performance {
+  display: block;
+  margin-top: 4px;
+  color: color-mix(in srgb, var(--page-accent) 78%, var(--page-text));
+  font-size: 9px;
+  letter-spacing: .02em;
+}
+
+.harvester-showroom-runtime-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+
+  span {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    padding: 7px 6px;
+    border: 1px solid color-mix(in srgb, var(--page-border) 78%, transparent);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--page-accent) 5%, transparent);
+    text-align: center;
+  }
+
+  b {
+    overflow: hidden;
+    color: var(--page-text);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+  }
+
+  small {
+    color: var(--page-muted);
+    font-size: 9px;
+  }
 }
 
 .harvester-showroom-load-progress {

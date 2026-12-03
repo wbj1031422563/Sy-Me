@@ -4,6 +4,7 @@ const STATUS_LABELS = {
   loaded: "已加载",
   skipped: "需转换",
   failed: "失败",
+  cancelled: "已取消",
 };
 
 export default function BatchModelLoadPanel({ items, onClear, busy }) {
@@ -30,7 +31,7 @@ export default function BatchModelLoadPanel({ items, onClear, busy }) {
               <strong>{item.name}</strong>
               <small>{STATUS_LABELS[item.status] || item.status}{item.message ? ` · ${item.message}` : ""}</small>
             </div>
-            <span>{item.status === "loaded" ? "✓" : item.status === "processing" ? "…" : item.status === "skipped" || item.status === "failed" ? "!" : "·"}</span>
+            <span>{item.status === "loaded" ? "✓" : item.status === "processing" ? "…" : item.status === "skipped" || item.status === "failed" ? "!" : item.status === "cancelled" ? "×" : "·"}</span>
           </div>
         ))}
       </div>

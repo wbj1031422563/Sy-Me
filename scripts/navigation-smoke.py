@@ -1,3 +1,5 @@
+import re
+
 from playwright.sync_api import sync_playwright
 
 
@@ -44,6 +46,10 @@ with sync_playwright() as p:
     page.goto(f"{BASE_URL}/workbench")
     expect_path(page, "/tools/asset-workbench")
     page.wait_for_selector(".asset-workbench-panel")
+
+    page.goto(f"{BASE_URL}/")
+    page.wait_for_selector(".home-resume-action")
+    assert page.get_by_role("button", name=re.compile("继续上次工作")).is_visible()
 
     page.goto(f"{BASE_URL}/not-a-real-page")
     page.wait_for_load_state("networkidle")

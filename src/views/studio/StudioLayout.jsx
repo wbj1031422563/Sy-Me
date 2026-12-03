@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import PageThemeControl from "../../features/page-theme/PageThemeControl.jsx";
 import { STUDIO_NAV_ITEMS } from "../../navigation/product-navigation.js";
+import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
 import "./studio-layout.less";
 
 const PAGE_META = {
@@ -14,6 +16,14 @@ export default function StudioLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const meta = PAGE_META[location.pathname] || PAGE_META["/studio"];
+
+  useEffect(() => {
+    rememberWorkspaceSession({
+      route: location.pathname,
+      label: meta.title,
+      detail: "统一工作区",
+    });
+  }, [location.pathname, meta.title]);
 
   return (
     <div className="studio-shell">

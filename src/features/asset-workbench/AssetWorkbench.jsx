@@ -23,6 +23,7 @@ import ShowcaseStoryPanel from "./ShowcaseStoryPanel.jsx";
 import ShowroomPropsPanel from "./ShowroomPropsPanel.jsx";
 import {
   buildShowcaseExportScene,
+  getShowcaseLibraryEntry,
   saveShowcaseLibraryEntry,
 } from "./showcase-library.js";
 import { downloadShowcasePack } from "./showcase-pack.js";
@@ -36,6 +37,7 @@ import WarehouseAssetPanel from "./WarehouseAssetPanel.jsx";
 import ToolboxSettingsPanel from "./ToolboxSettingsPanel.jsx";
 import { consumeLocalAsset } from "./local-asset-session.js";
 import { ProductRouteTrail } from "../../components/ProductNavigation.jsx";
+import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
 import useSceneHistory from "./useSceneHistory.js";
 import useModelLoader from "./useModelLoader.js";
 import { applyOptimizationPlan, getOptimizationPlan } from "./scene-optimization.js";
@@ -53,14 +55,15 @@ const DEMO_MODEL_URL = "/model/汽车.glb";
 const WORKSPACE_HEADER_MODEL_URL = "/model/text_model001.glb";
 const LOCAL_SCENE_STORAGE_KEY = "sy-me.asset-workbench.scene.v1";
 const VISUAL_LIBRARY_STORAGE_KEY = "sy-me.asset-workbench.visual-library.v1";
-const TOOLBOX_STATE_STORAGE_KEY = "sy-me.asset-workbench.toolbox-state.v1";
+const TOOLBOX_STATE_STORAGE_KEY = "sy-me.asset-workbench.toolbox-state.v2";
 const TOOLBOX_COMPACT_STORAGE_KEY = "sy-me.asset-workbench.toolbox-compact.v1";
 const TOOLBOX_VISIBILITY_STORAGE_KEY = "sy-me.asset-workbench.toolbox-visibility.v1";
+const WORKBENCH_PANEL_STORAGE_KEY = "sy-me.asset-workbench.panel-open.v1";
 const VISUAL_LIBRARY_FILE_VERSION = 1;
 const DEFAULT_TOOLBOX_OPEN_STATE = {
   workflow: true,
-  motion: true,
-  visual: true,
+  motion: false,
+  visual: false,
 };
 const DEFAULT_TOOLBOX_VISIBILITY = {
   workflow: true,
@@ -271,6 +274,7 @@ export default function AssetWorkbench() {
   const [modelSockets, setModelSockets] = useState({});
   const [selectedNodeIds, setSelectedNodeIds] = useState({});
   const [batchQueue, setBatchQueue] = useState([]);
+  const [loadProgress, setLoadProgress] = useState(null);
   /** 批量加载布局：assemble=按原坐标装配（默认）；sideBySide=并排对比 */
   const [batchLayout, setBatchLayout] = useState("assemble");
   const [motionPreview, setMotionPreview] = useState({
@@ -314,6 +318,13 @@ export default function AssetWorkbench() {
     }
   });
   const [toolboxSettingsOpen, setToolboxSettingsOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(() => {
+    try {
+      return localStorage.getItem(WORKBENCH_PANEL_STORAGE_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  });
   const modelInputRef = useRef(null);
   const modelInputTargetRef = useRef(null);
   const batchModelInputRef = useRef(null);
@@ -324,6 +335,7 @@ export default function AssetWorkbench() {
   const runtimeRef = useRef(null);
   const sceneApiRef = useRef(null);
   const handedOffAssetRef = useRef(null);
+  const handedOffShowcaseRef = useRef(null);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(LOCAL_SCENE_STORAGE_KEY) || "null");
@@ -332,6 +344,13 @@ export default function AssetWorkbench() {
       setLocalSceneSavedAt(null);
     }
   }, []);
+  useEffect(() => {
+    rememberWorkspaceSession({
+      route: "/tools/asset-workbench",
+      label: scene.kind === "warehouse" ? "仓库资产工作台" : "资产工作台",
+      detail: scene.kind === "warehouse" ? "仓库结构与设备配置" : "模型加载与视觉配置",
+    });
+  }, [scene.kind]);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(VISUAL_LIBRARY_STORAGE_KEY) || "[]");
@@ -361,6 +380,13 @@ export default function AssetWorkbench() {
       // 工具组显示偏好保存失败时，继续使用当前内存状态。
     }
   }, [toolboxVisibility]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(WORKBENCH_PANEL_STORAGE_KEY, String(panelOpen));
+    } catch {
+      // 面板显示偏好保存失败时，继续使用当前内存状态。
+    }
+  }, [panelOpen]);
   const handleRuntimeReady = useCallback((runtime) => {
     runtimeRef.current = runtime;
   }, []);
@@ -405,7 +431,7 @@ export default function AssetWorkbench() {
       ? motionInspection?.trackIds
       : null;
 
-  const resetPreviewForModel = () => {
+  const resetPreviewForModel = useCallback(() => {
     setMotionPreview((previous) => ({
       playing: false,
       clipPlaying: false,
@@ -417,7 +443,7 @@ export default function AssetWorkbench() {
       resetVersion: previous.resetVersion + 1,
     }));
     setMotionInspection(null);
-  };
+  }, []);
 
   const undoScene = () => {
     if (!undoSceneHistory()) return;
@@ -431,6 +457,9 @@ export default function AssetWorkbench() {
 
   const handleSceneFile = async (file) => {
     if (!file) return;
+    cancelModelLoads({ silent: true });
+    setLoadProgress(null);
+    setBatchQueue([]);
     setBusy(true);
     try {
       const imported = JSON.parse(await file.text());
@@ -479,6 +508,8 @@ export default function AssetWorkbench() {
     setCameraShotId("hero");
     setSelectedModelId("harvester");
     setAssetManifest({ model: null, models: {}, background: null });
+    setBatchQueue([]);
+    setLoadProgress(null);
     setReports({});
     setModelHierarchies({});
     setModelSockets({});
@@ -601,6 +632,9 @@ export default function AssetWorkbench() {
   };
 
   const restoreLocalScene = () => {
+    cancelModelLoads({ silent: true });
+    setLoadProgress(null);
+    setBatchQueue([]);
     try {
       const saved = JSON.parse(localStorage.getItem(LOCAL_SCENE_STORAGE_KEY) || "null");
       if (!saved?.scene || !Array.isArray(saved.scene.models) || saved.scene.models.length === 0) {
@@ -795,6 +829,7 @@ export default function AssetWorkbench() {
     sceneRef,
     updateScene,
     setBusy,
+    setLoadProgress,
     setReports,
     setAssetManifest,
     setSelectedModelId,
@@ -830,6 +865,46 @@ export default function AssetWorkbench() {
     }, 0);
     return () => window.clearTimeout(handoffTimer);
   }, [handleStagedModelAsset, sceneRef, selectedModelId]);
+
+  useEffect(() => {
+    const showcaseId = new URLSearchParams(window.location.search).get("showcaseId");
+    if (!showcaseId || handedOffShowcaseRef.current === showcaseId) return;
+    const loadTimer = window.setTimeout(() => {
+      handedOffShowcaseRef.current = showcaseId;
+      const entry = getShowcaseLibraryEntry(showcaseId);
+      if (!entry?.scene) {
+        setMessage("没有找到对应的本地展厅方案，请先从场景库重新打开。 ");
+        return;
+      }
+
+      const savedScene = normalizeScene(entry.scene);
+      const staleLocalModels = savedScene.models.filter((model) => model.url?.startsWith("blob:"));
+      const nextScene = {
+        ...savedScene,
+        models: savedScene.models.map((model) => model.url?.startsWith("blob:")
+          ? { ...model, url: "", assetSource: "pending" }
+          : model),
+      };
+      replaceScene(nextScene);
+      setTheme(THEME_LABELS[nextScene.theme] ? nextScene.theme : "studio");
+      setBackgroundPreset(nextScene.environment?.files ? "custom" : "field");
+      setVisualPresetId(VISUAL_PRESETS.some((preset) => preset.id === nextScene.visualPreset)
+        ? nextScene.visualPreset
+        : "custom");
+      setCameraShotId(resolveCameraShotId(nextScene, nextScene.camera?.defaultShot));
+      setSelectedModelId(resolveSelectedModelId(nextScene));
+      setAssetManifest(normalizeAssetManifest(entry.assetManifest));
+      setReports({});
+      setModelHierarchies({});
+      setModelSockets({});
+      setSelectedNodeIds({});
+      resetPreviewForModel();
+      setMessage(staleLocalModels.length
+        ? `已载入本地展厅方案“${entry.title || nextScene.title}”，${staleLocalModels.length} 个本地模型需要重新选择文件。`
+        : `已载入本地展厅方案“${entry.title || nextScene.title}”。`);
+    }, 0);
+    return () => window.clearTimeout(loadTimer);
+  }, [replaceScene, resetPreviewForModel, sceneRef]);
 
   const applyVisualPreset = (preset) => {
     const quality = findPreset(QUALITY_PRESETS, preset.quality);
@@ -1625,7 +1700,7 @@ export default function AssetWorkbench() {
 
   const focusToolGroup = (groupId) => {
     const groupKey = groupId.replace("asset-tool-", "");
-    setToolboxOpenState((previous) => ({ ...previous, [groupKey]: true }));
+    setToolboxOpenState(() => ({ workflow: false, motion: false, visual: false, [groupKey]: true }));
     const group = document.getElementById(groupId);
     if (!group) return;
     group.open = true;
@@ -1657,6 +1732,16 @@ export default function AssetWorkbench() {
     <div className="asset-workbench">
       <SceneViewer
         scene={scene}
+        ui={{
+          header: false,
+          dock: false,
+          models: false,
+          nodes: false,
+          performance: false,
+          machine: false,
+          themeControl: false,
+          utility: false,
+        }}
         onRuntimeReady={handleRuntimeReady}
         onModelInspect={handleModelInspect}
         onModelStatus={setModelStatus}
@@ -1671,7 +1756,7 @@ export default function AssetWorkbench() {
         })()}
       />
 
-      <aside className={`asset-workbench-panel ${compactToolbox ? "is-compact" : ""}`}>
+      <aside className={`asset-workbench-panel ${compactToolbox ? "is-compact" : ""} ${panelOpen ? "" : "is-collapsed"}`}>
         <div className="asset-workbench-title">
           <div className="asset-workbench-title-copy">
             <ProductRouteTrail current={scene.kind === "warehouse" ? "仓库资产工作台" : "资产工作台"} />
@@ -1679,13 +1764,38 @@ export default function AssetWorkbench() {
           </div>
           <PageThemeControl className="asset-page-theme-control" label="主题" />
           <small>Asset Lab</small>
+          <button
+            type="button"
+            className="asset-workbench-panel-toggle"
+            aria-expanded={panelOpen}
+            aria-label={panelOpen ? "收起工作台控制面板" : "展开工作台控制面板"}
+            title={panelOpen ? "收起工作台控制面板，专注查看模型" : "展开工作台控制面板"}
+            onClick={() => setPanelOpen((value) => !value)}
+          >
+            {panelOpen ? "收起" : "展开工作台"}
+          </button>
         </div>
 
         <nav className="asset-toolbox-nav" aria-label="工作台工具箱">
           <span>工具箱</span>
-          <button type="button" onClick={() => focusToolGroup("asset-tool-workflow")}>工作流</button>
-          <button type="button" onClick={() => focusToolGroup("asset-tool-motion")}>动作检查</button>
-          <button type="button" onClick={() => focusToolGroup("asset-tool-visual")}>视觉镜头</button>
+          <button
+            type="button"
+            aria-controls="asset-tool-workflow"
+            aria-expanded={toolboxOpenState.workflow}
+            onClick={() => focusToolGroup("asset-tool-workflow")}
+          >工作流</button>
+          <button
+            type="button"
+            aria-controls="asset-tool-motion"
+            aria-expanded={toolboxOpenState.motion}
+            onClick={() => focusToolGroup("asset-tool-motion")}
+          >动作检查</button>
+          <button
+            type="button"
+            aria-controls="asset-tool-visual"
+            aria-expanded={toolboxOpenState.visual}
+            onClick={() => focusToolGroup("asset-tool-visual")}
+          >视觉镜头</button>
           <button
             type="button"
             className={compactToolbox ? "is-active" : ""}
@@ -1708,6 +1818,20 @@ export default function AssetWorkbench() {
             onChange={updateToolboxVisibility}
             onReset={resetToolboxPreferences}
           />
+        )}
+
+        {busy && loadProgress && (
+          <div className="asset-load-progress" role="status" aria-live="polite">
+            <div className="asset-load-progress-heading">
+              <strong>{loadProgress.kind === "batch" ? "批量加载" : "模型加载"}</strong>
+              <span>{loadProgress.completed}/{loadProgress.total}</span>
+            </div>
+            <progress value={loadProgress.completed} max={loadProgress.total} />
+            <div className="asset-load-progress-footer">
+              <small>{loadProgress.phase === "inspect" ? "正在检查文件" : loadProgress.phase === "finishing" ? "正在整理场景" : "正在读取模型"} · {loadProgress.label}</small>
+              <button type="button" onClick={() => cancelModelLoads()}>取消</button>
+            </div>
+          </div>
         )}
 
         {toolboxVisibility.workflow && (

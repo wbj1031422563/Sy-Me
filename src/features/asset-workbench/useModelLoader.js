@@ -11,6 +11,7 @@ export default function useModelLoader({
   sceneRef,
   updateScene,
   setBusy,
+  setLoadProgress,
   setReports,
   setAssetManifest,
   setSelectedModelId,
@@ -45,8 +46,17 @@ export default function useModelLoader({
     modelUrlsRef.current.clear();
   };
 
-  const cancelModelLoads = () => {
+  const cancelModelLoads = ({ silent = false } = {}) => {
     loadRequestRef.current += 1;
+    if (silent) return;
+    setBusy(false);
+    setLoadProgress?.(null);
+    setBatchQueue?.((previous) => previous.map((item) => (
+      item.status === "processing" || item.status === "pending"
+        ? { ...item, status: "cancelled", message: "已取消" }
+        : item
+    )));
+    setMessage("已取消当前模型加载。");
   };
 
   useEffect(() => {
@@ -66,6 +76,13 @@ export default function useModelLoader({
     const modelId = targetModelId || selectedModelId;
     let objectUrl = stagedObjectUrl;
     setBusy(true);
+    setLoadProgress?.({
+      kind: "single",
+      phase: "inspect",
+      completed: 0,
+      total: 1,
+      label: file.name,
+    });
     try {
       const nextReport = preloadedReport || await inspectAssetFile(file);
       if (!isCurrentLoadRequest(requestId)) {
@@ -73,6 +90,13 @@ export default function useModelLoader({
         return;
       }
       setReports((previous) => ({ ...previous, [modelId]: nextReport }));
+      setLoadProgress?.({
+        kind: "single",
+        phase: "loading",
+        completed: 0,
+        total: 1,
+        label: file.name,
+      });
 
       if (!nextReport.previewSupported) {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -131,12 +155,22 @@ export default function useModelLoader({
         model: modelManifest,
         models: { ...(previous.models || {}), [modelId]: modelManifest },
       }));
+      setLoadProgress?.({
+        kind: "single",
+        phase: "complete",
+        completed: 1,
+        total: 1,
+        label: file.name,
+      });
       setMessage(`${file.name} 已检查并替换到当前场景 · ${nextReport.performanceLabel || "待评估"}。`);
     } catch (error) {
       if (objectUrl && modelUrlsRef.current.get(modelId) === objectUrl) releaseModelUrl(modelId);
       if (isCurrentLoadRequest(requestId)) setMessage(`模型加载失败：${error.message}`);
     } finally {
-      if (isCurrentLoadRequest(requestId)) setBusy(false);
+      if (isCurrentLoadRequest(requestId)) {
+        setBusy(false);
+        setLoadProgress?.(null);
+      }
     }
   };
 
@@ -166,6 +200,13 @@ export default function useModelLoader({
     }));
     setBatchQueue(queueItems);
     setBusy(true);
+    setLoadProgress?.({
+      kind: "batch",
+      phase: "processing",
+      completed: 0,
+      total: files.length,
+      label: files[0]?.name || "批量模型",
+    });
 
     const loadedModels = [];
     const loadedReports = {};
@@ -261,6 +302,15 @@ export default function useModelLoader({
         } catch (error) {
           updateQueueItem(queueItem.id, { status: "failed", message: error.message });
         }
+        if (isCurrentLoadRequest(requestId)) {
+          setLoadProgress?.({
+            kind: "batch",
+            phase: index === files.length - 1 ? "finishing" : "processing",
+            completed: index + 1,
+            total: files.length,
+            label: file.name,
+          });
+        }
       }
 
       if (loadedModels.length > 0) {
@@ -312,7 +362,10 @@ export default function useModelLoader({
         setMessage("批量预处理完成，但没有可直接预览的模型。");
       }
     } finally {
-      if (isCurrentLoadRequest(requestId)) setBusy(false);
+      if (isCurrentLoadRequest(requestId)) {
+        setBusy(false);
+        setLoadProgress?.(null);
+      }
     }
   };
 
@@ -320,6 +373,13 @@ export default function useModelLoader({
     const requestId = beginLoadRequest();
     const modelId = selectedModelId;
     setBusy(true);
+    setLoadProgress?.({
+      kind: "preset",
+      phase: "loading",
+      completed: 0,
+      total: 1,
+      label: preset.fileName,
+    });
     try {
       const response = await fetch(preset.url, { method: "HEAD" });
       if (!isCurrentLoadRequest(requestId)) return;
@@ -388,6 +448,13 @@ export default function useModelLoader({
         notes: ["工作区割台模型已接入当前场景，正在等待渲染器完成几何体体检。"],
         motion: createMotionCapabilitiesFromDefinitions(preset.motionTracks),
       } }));
+      setLoadProgress?.({
+        kind: "preset",
+        phase: "complete",
+        completed: 1,
+        total: 1,
+        label: preset.fileName,
+      });
       setMessage(`${preset.fileName} 已加载到当前场景。`);
     } catch (error) {
       if (isCurrentLoadRequest(requestId)) {
@@ -395,7 +462,10 @@ export default function useModelLoader({
       }
       return;
     } finally {
-      if (isCurrentLoadRequest(requestId)) setBusy(false);
+      if (isCurrentLoadRequest(requestId)) {
+        setBusy(false);
+        setLoadProgress?.(null);
+      }
     }
   };
 

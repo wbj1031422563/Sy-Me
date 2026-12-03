@@ -17,6 +17,10 @@ import {
   summarizeHarvesterParts,
 } from "../../scenes/presets/harvester-preset.js";
 import {
+  HARVESTER_OPERATION_FLOWS,
+  HARVESTER_PART_DETAILS,
+} from "../../scenes/presets/harvester-showcase-data.js";
+import {
   HARVESTER_PARTS_WEB_BASE,
   HARVESTER_PARTS_WEB_L2_BASE,
 } from "../../scenes/presets/harvester-parts.js";
@@ -44,7 +48,10 @@ import {
 } from "../../scenes/presets/harvester-visibility.js";
 import { downloadShowcasePack } from "../../features/asset-workbench/showcase-pack.js";
 import { buildShowroomGuide } from "../../features/showroom-props/showroom-guide.js";
+import { resolveShowroomPart } from "../../features/showroom-props/showroom-parts.js";
+import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
 import ShowroomGuide from "./ShowroomGuide.jsx";
+import ShowroomPartPanel from "./ShowroomPartPanel.jsx";
 import "./harvester-page.less";
 
 const DEMO_MODEL_URL = "/model/汽车.glb";
@@ -111,6 +118,10 @@ function buildWorkspaceScene(
   });
   return applyShowroomSkin({
     ...headerScene,
+    partDetails: HARVESTER_PART_DETAILS
+      .filter((part) => part.id === "header")
+      .map((part) => ({ ...part, modelIds: [headerScene.models[0].id, ...part.modelIds] })),
+    operationFlows: HARVESTER_OPERATION_FLOWS,
     defaultVariant: "original",
     shots: headerScene.shots.filter(({ id }) => ["hero", "front", "header-close", "side", "top"].includes(id)),
     hotspots: headerScene.hotspots
@@ -311,6 +322,21 @@ function formatLoadStatus(loadStatus, assemblyMode) {
   return `已加载 ${loaded}/${total}`;
 }
 
+function formatMetric(value) {
+  if (!Number.isFinite(value)) return "--";
+  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}K`;
+  return String(Math.round(value));
+}
+
+function formatQualityTier(tier) {
+  return {
+    high: "高质量",
+    balanced: "平衡",
+    performance: "性能优先",
+  }[tier] || "自动";
+}
+
 function ShowroomChrome({
   inputRef,
   assetLabel,
@@ -322,6 +348,7 @@ function ShowroomChrome({
   twinMode,
   message,
   loadStatus,
+  performance,
   partsAvailable,
   assemblyMode,
   showroomSkin,
@@ -352,6 +379,9 @@ function ShowroomChrome({
   onTwinMode,
   onExportPack,
   onFitModels,
+  selectedPart,
+  onPartFocus,
+  onPartClose,
 }) {
   const variants = scene?.materialVariants || [];
   const assemblyModes = Object.values(HARVESTER_ASSEMBLY_MODES);
@@ -396,15 +426,11 @@ function ShowroomChrome({
               max={loadStatus.total}
             />
           )}
-          {alignLabel && (
-            <small className="harvester-showroom-align-status" role="status">
-              {alignLabel}
-            </small>
-          )}
         </div>
       </header>
 
       <aside className={`harvester-showroom-side${sideOpen ? " is-open" : ""}`}>
+        <ShowroomPartPanel part={selectedPart} onFocus={onPartFocus} onClose={onPartClose} />
         <div className="harvester-showroom-panel harvester-showroom-panel-actions">
           <div className="harvester-showroom-panel-body harvester-showroom-quick-actions">
             <button type="button" className={twinMode ? "is-active" : ""} onClick={() => onTwinMode(!twinMode)}>
@@ -412,12 +438,38 @@ function ShowroomChrome({
             </button>
             <Link to="/tools/asset-workbench">编辑</Link>
             <Link to="/studio">工作区</Link>
+            <Link to="/studio/scenes">场景库</Link>
             <Link to="/">门户</Link>
             <button type="button" className="harvester-showroom-fit" onClick={onFitModels} disabled={!loadStatus?.loaded}>
               适配模型
             </button>
           </div>
         </div>
+        <details className="harvester-showroom-panel harvester-showroom-runtime-panel">
+          <summary>运行状态</summary>
+          <div className="harvester-showroom-panel-body">
+            {performance && (
+              <div className="harvester-showroom-runtime-grid" role="status" aria-label="实时渲染状态">
+                <span><b>{performance.fps ?? "--"}</b><small>FPS</small></span>
+                <span><b>{formatMetric(performance.calls)}</b><small>Draw</small></span>
+                <span><b>{formatMetric(performance.triangles)}</b><small>Tri</small></span>
+              </div>
+            )}
+            {performance && (
+              <small className="harvester-showroom-performance" role="status">
+                {formatQualityTier(performance.qualityTier)} · 由浏览器 WebGL 渲染
+              </small>
+            )}
+            {alignLabel && (
+              <small className="harvester-showroom-align-status" role="status">
+                {alignLabel}
+              </small>
+            )}
+            {!performance && !alignLabel && !loadStatusText && (
+              <small className="harvester-showroom-status">等待渲染数据。</small>
+            )}
+          </div>
+        </details>
         {partsAvailable && (
           <details className="harvester-showroom-panel" open>
             <summary>装配模式</summary>
@@ -436,7 +488,7 @@ function ShowroomChrome({
             </div>
           </details>
         )}
-        <details className="harvester-showroom-panel" open>
+        <details className="harvester-showroom-panel">
           <summary>展厅皮肤</summary>
           <div className="harvester-showroom-panel-body">
             {SHOWROOM_SKINS.map((skin) => (
@@ -453,7 +505,7 @@ function ShowroomChrome({
             ))}
           </div>
         </details>
-        <details className="harvester-showroom-panel" open>
+        <details className="harvester-showroom-panel">
           <summary>背景基面</summary>
           <div className="harvester-showroom-panel-body">
             <div className="harvester-stage-swatches">
@@ -502,7 +554,7 @@ function ShowroomChrome({
           </div>
         </details>
         {scene?.assemblyMeta?.adaptiveGround && (
-          <details className="harvester-showroom-panel" open>
+          <details className="harvester-showroom-panel">
             <summary>坐标边界</summary>
             <div className="harvester-showroom-panel-body">
               <button
@@ -555,7 +607,7 @@ function ShowroomChrome({
             ))}
           </div>
         </details>
-        <details className="harvester-showroom-panel" open>
+        <details className="harvester-showroom-panel">
           <summary>材质变体</summary>
           <div className="harvester-showroom-panel-body">
             <div className="harvester-stage-swatches harvester-variant-swatches">
@@ -657,9 +709,11 @@ export default function HarvesterPage() {
   const [localLayout, setLocalLayout] = useState(LOCAL_LAYOUT_ASSEMBLE);
   const [localMultiSelect, setLocalMultiSelect] = useState(false);
   const [loadStatus, setLoadStatus] = useState(null);
+  const [performance, setPerformance] = useState(null);
+  const [selectedPartId, setSelectedPartId] = useState(null);
   const [showBounds, setShowBounds] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, setRailOpen] = useState(false);
   const [alignLabel, setAlignLabel] = useState("");
   const [runtimeVersion, setRuntimeVersion] = useState(0);
   const [runtimeSnapshot, setRuntimeSnapshot] = useState({
@@ -677,6 +731,14 @@ export default function HarvesterPage() {
   useEffect(() => {
     if (themeId === "forest") setThemeId("amber");
   }, [themeId, setThemeId]);
+
+  useEffect(() => {
+    rememberWorkspaceSession({
+      route: "/viewer/harvester",
+      label: "收获机展厅",
+      detail: "主视觉、热点与镜头巡演",
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -735,6 +797,7 @@ export default function HarvesterPage() {
 
   const applyAssemblyMode = (mode) => {
     clearLocalSelection();
+    setSelectedPartId(null);
     setAssemblyMode(mode);
     setLoadStatus(null);
     const skinned = buildWorkspaceScene(mode, partsAvailable, showroomSkin, partsWebAvailable, partsL2Available);
@@ -817,6 +880,7 @@ export default function HarvesterPage() {
       localLayout: next.localLayout,
       assemblyMeta: next.assemblyMeta,
     }));
+    setSelectedPartId(null);
     setTwinMode(false);
     setMessage(
       layout === LOCAL_LAYOUT_ASSEMBLE
@@ -836,6 +900,10 @@ export default function HarvesterPage() {
       },
     };
   }, [scene, twinMode, showBounds]);
+  const selectedPart = useMemo(
+    () => resolveShowroomPart({ partId: selectedPartId }, liveScene?.partDetails),
+    [liveScene, selectedPartId]
+  );
   const guide = useMemo(() => buildShowroomGuide(liveScene, loadStatus), [liveScene, loadStatus]);
 
   const chooseLocalModels = async (event) => {
@@ -860,6 +928,7 @@ export default function HarvesterPage() {
     const layout = LOCAL_LAYOUT_ASSEMBLE;
     setLocalLayout(layout);
     setLocalMultiSelect(localFiles.length > 1);
+    setSelectedPartId(null);
     setLoadStatus(null);
     setScene(applyShowroomSkin(createLocalShowcaseScene(localFiles, urls, { layout }), showroomSkin));
     setActivePresetId("custom");
@@ -882,6 +951,7 @@ export default function HarvesterPage() {
   const openDemo = () => {
     clearLocalSelection();
     setLoadStatus(null);
+    setSelectedPartId(null);
     setScene(applyShowroomSkin(createGenericShowcaseScene({
       modelUrl: DEMO_MODEL_URL,
       modelLabel: "示例汽车",
@@ -970,12 +1040,25 @@ export default function HarvesterPage() {
         ui={{ header: false, dock: false, models: false, nodes: false, performance: false, loading: false }}
         onRuntimeReady={handleRuntimeReady}
         onModelStatus={handleModelStatus}
+        onPerformance={setPerformance}
         onSceneApiReady={captureSceneApi}
+        onNodeSelect={(modelId, nodeId) => {
+          const part = resolveShowroomPart({ modelId, nodeId }, liveScene?.partDetails);
+          if (!part) return;
+          setSelectedPartId(part.id);
+          toggleSide(true);
+        }}
         tourShotIds={guide.playableIds}
         onHotspotSelect={(spot) => {
-          if (!guide.playableIds.includes(spot.shotId)) return;
-          toggleGuide(true);
-          setShot(spot.shotId);
+          const part = resolveShowroomPart(spot, liveScene?.partDetails);
+          if (part) {
+            setSelectedPartId(part.id);
+            toggleSide(true);
+          }
+          if (guide.playableIds.includes(spot?.shotId)) {
+            if (!part) toggleGuide(true);
+            setShot(spot.shotId);
+          }
         }}
         onAssemblyAligned={(result) => {
           if (!result?.ready) {
@@ -1003,6 +1086,7 @@ export default function HarvesterPage() {
         twinMode={twinMode}
         message={message}
         loadStatus={loadStatus}
+        performance={performance}
         partsAvailable={partsAvailable}
         assemblyMode={assemblyMode}
         showroomSkin={showroomSkin}
@@ -1033,6 +1117,11 @@ export default function HarvesterPage() {
         onVariant={setVariant}
         onTwinMode={setTwinMode}
         onFitModels={() => sceneApiRef.current?.focusAllModels()}
+        selectedPart={selectedPart}
+        onPartFocus={(part) => {
+          if (part?.shotId) setShot(part.shotId);
+        }}
+        onPartClose={() => setSelectedPartId(null)}
       />
     </div>
   );

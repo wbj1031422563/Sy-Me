@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import SceneViewer from "../../viewer/SceneViewer.jsx";
 import { getShowroomEntry } from "../../scenes/showroom-catalog.js";
 import { getShowcaseLibraryEntry } from "../../features/asset-workbench/showcase-library.js";
+import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
 import HarvesterPage from "./harvester-page.jsx";
 import WarehouseViewerPage from "./WarehouseViewerPage.jsx";
 import "./harvester-page.less";
@@ -44,12 +45,29 @@ export default function ShowroomViewerPage() {
     }
     const saved = getShowcaseLibraryEntry(sceneId);
     if (saved?.scene) {
-      setLocalScene(saved.scene);
-      setStatus("ready");
+      const hasStaleLocalModel = saved.scene.models?.some((model) => model.url?.startsWith("blob:"));
+      setLocalScene(hasStaleLocalModel
+        ? {
+          ...saved.scene,
+          models: saved.scene.models.map((model) => model.url?.startsWith("blob:")
+            ? { ...model, url: "", assetSource: "pending" }
+            : model),
+        }
+        : saved.scene);
+      setStatus(hasStaleLocalModel ? "stale" : "ready");
       return;
     }
     setStatus("missing");
   }, [catalogEntry, sceneId]);
+
+  useEffect(() => {
+    if (status !== "ready" || !sceneId) return;
+    rememberWorkspaceSession({
+      route: `/viewer/${sceneId}`,
+      label: localScene?.title || catalogEntry?.title || "展厅方案",
+      detail: "本地展厅场景",
+    });
+  }, [catalogEntry, localScene, sceneId, status]);
 
   if (status === "harvester") {
     return <HarvesterPage />;
@@ -67,6 +85,28 @@ export default function ShowroomViewerPage() {
     return (
       <main className="harvester-showcase-landing">
         <div className="harvester-showcase-message">正在载入展厅场景…</div>
+      </main>
+    );
+  }
+
+  if (status === "stale" && localScene) {
+    return (
+      <main className="harvester-showcase-landing">
+        <div className="harvester-showcase-landing-mark">SY·ME</div>
+        <h1>本地模型需要重新选择</h1>
+        <p>方案“{localScene.title || sceneId}”的镜头、热点和视觉配置仍然保留，但浏览器刷新后本地文件句柄已失效。</p>
+        <div className="harvester-showcase-landing-actions">
+          <Link
+            className="harvester-showcase-primary"
+            to={`/tools/asset-workbench?showcaseId=${encodeURIComponent(sceneId)}`}
+            style={{ display: "inline-grid", placeItems: "center", textDecoration: "none" }}
+          >
+            进入工作台重新选择模型
+          </Link>
+          <Link className="harvester-showcase-secondary" to="/studio/scenes" style={{ display: "inline-grid", placeItems: "center", textDecoration: "none" }}>
+            返回场景库
+          </Link>
+        </div>
       </main>
     );
   }

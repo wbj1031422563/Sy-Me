@@ -18,6 +18,10 @@ import {
 } from "./harvester-parts.js";
 import { applyShowroomSkin } from "../../features/showroom-props/showroom-skins.js";
 import { recommendAssemblyCamera } from "../../core/scene/scene-visual-limits.js";
+import {
+  HARVESTER_OPERATION_FLOWS,
+  HARVESTER_PART_DETAILS,
+} from "./harvester-showcase-data.js";
 
 export const HARVESTER_MODEL_PLACEHOLDER = "/model/收获机.glb";
 
@@ -397,6 +401,7 @@ export function createHarvesterScene({
     hotspots: [
       {
         id: "cab",
+        partId: "cab",
         label: "驾驶室",
         anchor: "object",
         offset: [0.2, 2.6, 0.3],
@@ -408,6 +413,7 @@ export function createHarvesterScene({
       },
       {
         id: "header",
+        partId: "header",
         label: "割台",
         anchor: "object",
         offset: [0, 0.55, 2.4],
@@ -419,6 +425,7 @@ export function createHarvesterScene({
       },
       {
         id: "grain",
+        partId: "grain-tank",
         label: "粮仓",
         anchor: "object",
         offset: [-0.4, 3.1, -0.2],
@@ -430,6 +437,7 @@ export function createHarvesterScene({
       },
       {
         id: "unload",
+        partId: "unloading",
         label: "卸粮",
         anchor: "object",
         offset: [-2.2, 2.8, 0.1],
@@ -441,6 +449,7 @@ export function createHarvesterScene({
       },
       {
         id: "wheels",
+        partId: "wheel",
         label: "行走",
         anchor: "object",
         offset: [1.6, 0.7, 0.4],
@@ -690,6 +699,8 @@ export function createHarvesterAssemblyScene({
       approxSizeMB: summary.sizeMB,
       note: "CAD world coords; runtime adaptive ground lift from wheel bottoms.",
     },
+    partDetails: HARVESTER_PART_DETAILS,
+    operationFlows: HARVESTER_OPERATION_FLOWS,
     models,
     camera: {
       ...base.camera,

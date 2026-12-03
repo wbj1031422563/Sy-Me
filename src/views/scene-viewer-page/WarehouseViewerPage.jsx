@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import SceneViewer from "../../viewer/SceneViewer.jsx";
 import { inspectAssetFile } from "../../features/asset-workbench/asset-inspector.js";
 import { createWarehouseScene, WAREHOUSE_ZONES } from "../../scenes/presets/warehouse-preset.js";
+import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
 import "./warehouse-page.less";
 
 const STRUCTURE_MODEL_ID = "warehouse-structure";
@@ -37,6 +38,14 @@ export default function WarehouseViewerPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("程序化仓库已就绪，可先导入建筑结构或设备模型。 ");
   const [reports, setReports] = useState([]);
+
+  useEffect(() => {
+    rememberWorkspaceSession({
+      route: "/viewer/warehouse",
+      label: "农机仓库",
+      detail: "设备库与空间分区展示",
+    });
+  }, []);
 
   const releaseUrl = useCallback((id) => {
     const url = objectUrlsRef.current.get(id);

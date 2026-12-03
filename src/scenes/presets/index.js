@@ -35,6 +35,12 @@ export {
 } from "./harvester-visibility.js";
 
 export {
+  HARVESTER_PART_DETAILS,
+  HARVESTER_OPERATION_FLOWS,
+  getHarvesterPartDetail,
+} from "./harvester-showcase-data.js";
+
+export {
   SHOWROOM_CATALOG,
   listShowroomEntries,
   getShowroomEntry,

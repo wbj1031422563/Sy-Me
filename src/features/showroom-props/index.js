@@ -29,3 +29,9 @@ export {
   applyStageSurface,
   applyCustomStageSurface,
 } from "./stage-surface-presets.js";
+export {
+  SHOWROOM_PART_SELECTION_SOURCES,
+  createShowroomPartIndex,
+  resolveShowroomPart,
+  resolveShowroomPartSelection,
+} from "./showroom-parts.js";

@@ -57,6 +57,7 @@ function buildLibraryScenes() {
     status: entry.status || "已保存",
     detail: entry.detail || "工作台导出",
     to: entry.to || `/viewer/${entry.id}`,
+      editTo: `/tools/asset-workbench?showcaseId=${encodeURIComponent(entry.id)}`,
     tone: "gold",
   }));
 
@@ -106,25 +107,32 @@ export default function SceneLibraryPage() {
       </div>
       <section className="studio-library-grid">
         {filteredScenes.map((scene) => (
-          <Link
+          <article
             key={scene.id}
-            to={scene.to}
             className={`studio-library-card tone-${scene.tone}${scene.featured ? " is-featured" : ""}`}
           >
-            <div className="studio-library-card-visual">
-              <span>{scene.status}</span>
-              <i />
-            </div>
-            <div className="studio-library-card-body">
-              <div>
-                <span>{scene.category}</span>
-                <small>SCENE v2</small>
+            <Link to={scene.to} className="studio-library-card-main">
+              <div className="studio-library-card-visual">
+                <span>{scene.status}</span>
+                <i />
               </div>
-              <h3>{scene.title}</h3>
-              <p>{scene.detail}</p>
-              <strong>打开场景 <em>→</em></strong>
-            </div>
-          </Link>
+              <div className="studio-library-card-body">
+                <div>
+                  <span>{scene.category}</span>
+                  <small>SCENE v2</small>
+                </div>
+                <h3>{scene.title}</h3>
+                <p>{scene.detail}</p>
+                <strong>打开展厅 <em>→</em></strong>
+              </div>
+            </Link>
+            {scene.editTo && (
+              <div className="studio-library-card-actions">
+                <Link to={scene.editTo}>继续编辑</Link>
+                <Link to={scene.to}>预览展厅</Link>
+              </div>
+            )}
+          </article>
         ))}
         {filteredScenes.length === 0 && <p className="studio-library-empty">当前筛选条件下没有场景。</p>}
       </section>

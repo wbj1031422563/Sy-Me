@@ -75,6 +75,10 @@ if (typeof useGLTF.setMeshoptDecoder === "function") {
   useGLTF.setMeshoptDecoder(MeshoptDecoder);
 }
 
+// useGLTF 使用全局缓存。工作台频繁替换本地 blob URL 时，如果不在最后一个
+// 使用者卸载后清理缓存，旧模型的解析结果和贴图引用会长期留在内存中。
+const GLTF_CACHE_REFERENCES = new Map();
+
 /* ---------------- 相机地面碰撞 ---------------- */
 
 /**
@@ -205,6 +209,20 @@ function ViewerModel({
   const gl = useThree((state) => state.gl);
   const gltf = useGLTF(entry.url, dracoPath);
   const scene3 = useMemo(() => gltf.scene.clone(true), [gltf]);
+
+  useEffect(() => {
+    if (!entry.url) return undefined;
+    GLTF_CACHE_REFERENCES.set(entry.url, (GLTF_CACHE_REFERENCES.get(entry.url) || 0) + 1);
+    return () => {
+      const remaining = (GLTF_CACHE_REFERENCES.get(entry.url) || 1) - 1;
+      if (remaining > 0) {
+        GLTF_CACHE_REFERENCES.set(entry.url, remaining);
+        return;
+      }
+      GLTF_CACHE_REFERENCES.delete(entry.url);
+      if (typeof useGLTF.clear === "function") useGLTF.clear(entry.url);
+    };
+  }, [entry.url]);
 
   // 贴图锐化：在倾斜视角下减少糊感（各向异性过滤）
   useEffect(() => {
@@ -1351,6 +1369,7 @@ const VIEWER_UI_DEFAULTS = {
     models: false,
     nodes: false,
     performance: false,
+    machine: true,
     themeControl: true,
     utility: true,
   },
@@ -1360,6 +1379,7 @@ const VIEWER_UI_DEFAULTS = {
     models: true,
     nodes: true,
     performance: true,
+    machine: true,
     themeControl: true,
     utility: true,
   },
@@ -1586,8 +1606,13 @@ export default function SceneViewer({
   }, []);
 
   const handlePerformance = useCallback((stats) => {
-    setPerformanceStats(stats);
-    onPerformance?.(stats);
+    const enrichedStats = {
+      ...stats,
+      qualityTier,
+      adaptiveQuality,
+    };
+    setPerformanceStats(enrichedStats);
+    onPerformance?.(enrichedStats);
     if (!adaptiveQuality || !Number.isFinite(stats.fps)
       || (progressiveLoading && (progressiveRootCount < progressiveRootTotal || !activeGroupsSettled))) return;
     const result = nextQualityTier(qualityTier, stats, qualityCountersRef.current);
@@ -1997,33 +2022,35 @@ export default function SceneViewer({
           </header>
         )}
 
-        <MachinePanel
-          config={normalizedScene.machine}
-          machine={machine}
-          showcase={isShowcase}
-          onDispatch={runtime.dispatch}
-          onFocusPart={(part) => {
-            runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
-            if (Array.isArray(part?.modelIds) && part.modelIds.length > 0) {
-              const known = new Set(models.map((model) => model.id));
-              const focusIds = part.modelIds.filter((id) => known.has(id));
-              if (focusIds.length > 0) {
-                // 先保证关联分件可见，再切镜头
-                focusIds.forEach((id) => {
-                  runtime.dispatch({
-                    type: "model/set-visibility",
-                    payload: { id, visible: true },
+        {uiFlags.machine && (
+          <MachinePanel
+            config={normalizedScene.machine}
+            machine={machine}
+            showcase={isShowcase}
+            onDispatch={runtime.dispatch}
+            onFocusPart={(part) => {
+              runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
+              if (Array.isArray(part?.modelIds) && part.modelIds.length > 0) {
+                const known = new Set(models.map((model) => model.id));
+                const focusIds = part.modelIds.filter((id) => known.has(id));
+                if (focusIds.length > 0) {
+                  // 先保证关联分件可见，再切镜头
+                  focusIds.forEach((id) => {
+                    runtime.dispatch({
+                      type: "model/set-visibility",
+                      payload: { id, visible: true },
+                    });
                   });
-                });
+                }
               }
-            }
-            if (part?.shotId) {
-              runtime.dispatch({ type: "shot/set", payload: { id: part.shotId } });
-            } else if (part?.modelIds?.[0]) {
-              focusModel(part.modelIds[0]);
-            }
-          }}
-        />
+              if (part?.shotId) {
+                runtime.dispatch({ type: "shot/set", payload: { id: part.shotId } });
+              } else if (part?.modelIds?.[0]) {
+                focusModel(part.modelIds[0]);
+              }
+            }}
+          />
+        )}
 
         {uiFlags.models && (
           <ModelPanel

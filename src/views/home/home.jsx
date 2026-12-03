@@ -6,14 +6,14 @@
  * @FilePath: \fmc-personal-blog\src\views\home\home.jsx
  * @Description: SY·ME 模型展厅门户首页
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import "./home.less";
-import ReactThree from "../react-three/react-three.jsx";
 import { useNavigate } from "react-router-dom";
 import PageThemeControl from "../../features/page-theme/PageThemeControl.jsx";
 import { usePageTheme } from "../../theme/page-themes.js";
 import { ProductNavigation } from "../../components/ProductNavigation.jsx";
 import { PRODUCT_ROUTES, WORKFLOW_STEPS } from "../../navigation/product-navigation.js";
+import { readWorkspaceSession } from "../../navigation/workspace-session.js";
 
 const SHOWROOM_ENTRIES = [
   {
@@ -57,6 +57,7 @@ const SHOWROOM_ENTRIES = [
 function Home() {
   const navigate = useNavigate();
   const { themeId, setThemeId } = usePageTheme();
+  const [resumeSession] = useState(() => readWorkspaceSession());
 
   useEffect(() => {
     // 展厅门户默认偏向麦田金展示主题；用户已自选其它主题时不强行覆盖。
@@ -95,6 +96,17 @@ function Home() {
             >
               直接看主推展厅
             </button>
+            {resumeSession && (
+              <button
+                type="button"
+                className="home-resume-action"
+                onClick={() => goRouter(resumeSession.route)}
+              >
+                <span>继续上次工作</span>
+                <small>{resumeSession.label} · {resumeSession.detail}</small>
+                <b>→</b>
+              </button>
+            )}
           </div>
         </div>
 
@@ -165,7 +177,6 @@ function Home() {
         </section>
         <div className="footer" />
       </div>
-      <ReactThree />
     </>
   );
 }
