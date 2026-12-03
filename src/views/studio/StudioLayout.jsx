@@ -1,13 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import PageThemeControl from "../../features/page-theme/PageThemeControl.jsx";
+import { STUDIO_NAV_ITEMS } from "../../navigation/product-navigation.js";
 import "./studio-layout.less";
-
-const NAV_ITEMS = [
-  { to: "/studio", label: "工作区总览", icon: "⌂", end: true },
-  { to: "/studio/scenes", label: "场景库", icon: "▦" },
-  { to: "/studio/assets", label: "资产目录", icon: "◇" },
-  { to: "/studio/diagnostics", label: "诊断中心", icon: "⌁" },
-];
 
 const PAGE_META = {
   "/studio": { eyebrow: "MODEL SHOWROOM", title: "工作区总览" },
@@ -40,7 +34,7 @@ export default function StudioLayout() {
 
         <nav className="studio-nav" aria-label="场景工作区导航">
           <span className="studio-nav-label">工作区</span>
-          {NAV_ITEMS.map((item) => (
+          {STUDIO_NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

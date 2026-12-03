@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { VISUAL_PRESETS } from "../../features/asset-workbench/visual-presets.js";
 import { listShowroomEntries } from "../../scenes/showroom-catalog.js";
 import { listShowcaseLibrary } from "../../features/asset-workbench/showcase-library.js";
+import { PRODUCT_ROUTES, WORKFLOW_STEPS } from "../../navigation/product-navigation.js";
 
 const MODES = [
   {
@@ -11,7 +12,7 @@ const MODES = [
     description: "镜头、灯光、材质和视觉方案，快速进入可交付的产品展厅。",
     state: "已可用",
     tone: "gold",
-    to: "/viewer/harvester",
+    to: PRODUCT_ROUTES.showroom,
   },
   {
     id: "assembly",
@@ -20,7 +21,7 @@ const MODES = [
     description: "多模型组合、父子关系、挂载点和节点显隐，适合整机与附件配置。",
     state: "已可用",
     tone: "green",
-    to: "/tools/asset-workbench",
+    to: PRODUCT_ROUTES.workbench,
   },
   {
     id: "diagnostics",
@@ -29,7 +30,7 @@ const MODES = [
     description: "资产体检、动画、材质、性能和资源加载状态集中查看。",
     state: "部分可用",
     tone: "purple",
-    to: "/studio/diagnostics",
+    to: PRODUCT_ROUTES.diagnostics,
   },
 ];
 
@@ -39,7 +40,7 @@ const BUILTIN_RECENT = [
     type: "主推展厅 · 镜头 / 热点 / 巡演",
     status: "主推",
     className: "scene-card-showcase",
-    to: "/viewer/harvester",
+    to: PRODUCT_ROUTES.showroom,
     featured: true,
   },
   {
@@ -47,7 +48,14 @@ const BUILTIN_RECENT = [
     type: "多模型装配 · 视觉配置",
     status: "编辑中",
     className: "scene-card-harvester",
-    to: "/tools/asset-workbench",
+    to: PRODUCT_ROUTES.workbench,
+  },
+  {
+    title: "农机仓库 · 设备库",
+    type: "空间导览 · 分区管理 · 批量资产",
+    status: "空间",
+    className: "scene-card-warehouse",
+    to: PRODUCT_ROUTES.warehouse,
   },
 ];
 
@@ -74,8 +82,8 @@ export default function StudioHome() {
           <h2>从模型资产，<br /><em>走向产品展厅。</em></h2>
           <p>统一管理农机模型、装配关系、视觉方案，并以收获机展厅作为主推演示入口。</p>
           <div className="studio-hero-actions">
-            <Link className="studio-primary-action" to="/viewer/harvester">进入收获机展厅 <span>→</span></Link>
-            <Link className="studio-secondary-action" to="/studio/scenes">浏览场景库</Link>
+            <Link className="studio-primary-action" to={PRODUCT_ROUTES.workbench}>打开资产工作台 <span>→</span></Link>
+            <Link className="studio-secondary-action" to={PRODUCT_ROUTES.scenes}>浏览场景库</Link>
           </div>
         </div>
         <div className="studio-hero-visual" aria-hidden="true">
@@ -85,6 +93,22 @@ export default function StudioHome() {
           <div className="studio-radar-line line-vertical" />
           <div className="studio-radar-core"><span>SY</span></div>
           <small>SCENE<br />GRAPH</small>
+        </div>
+      </section>
+
+      <section className="studio-section-block studio-route-guide" aria-label="推荐工作流">
+        <div className="studio-section-heading">
+          <div><span className="studio-section-kicker">ONE CLEAR PATH</span><h3>从入口到交付</h3></div>
+          <p>按顺序使用即可；中途可以随时返回工作区，不需要记住具体文件路径。</p>
+        </div>
+        <div className="studio-route-guide-grid">
+          {WORKFLOW_STEPS.map((step) => (
+            <Link key={step.id} to={step.to} className="studio-route-guide-card">
+              <span>{step.index}</span>
+              <div><strong>{step.label}</strong><small>{step.detail}</small></div>
+              <em>→</em>
+            </Link>
+          ))}
         </div>
       </section>
 

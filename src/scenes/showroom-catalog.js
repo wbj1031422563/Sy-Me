@@ -5,6 +5,7 @@
 import {
   createHarvesterAssemblyScene,
 } from "./presets/harvester-preset.js";
+import { createWarehouseScene } from "./presets/warehouse-preset.js";
 
 export const SHOWROOM_CATALOG = [
   {
@@ -34,6 +35,18 @@ export const SHOWROOM_CATALOG = [
     route: "/maxwell-car",
     cover: "/img/banner1.jpg",
     createScene: null,
+  },
+  {
+    id: "warehouse",
+    title: "农机仓库",
+    subtitle: "设备库空间 · 分区导览 · 后续接入仓库 GLB",
+    category: "仓储空间",
+    tags: ["showcase", "warehouse", "agriculture", "zones"],
+    featured: false,
+    viewer: "scene",
+    route: "/viewer/warehouse",
+    cover: "/img/banner2.jpg",
+    createScene: () => createWarehouseScene(),
   },
   {
     id: "sbpk-map",

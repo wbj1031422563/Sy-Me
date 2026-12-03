@@ -11,6 +11,7 @@
 import {
   createBrowserRouter,
   createRoutesFromElements,
+  Navigate,
   Route,
 } from "react-router-dom";
 import { lazy, Suspense } from "react";
@@ -20,6 +21,7 @@ const StudioHome = lazy(() => import("../views/studio/StudioHome.jsx"));
 const SceneLibraryPage = lazy(() => import("../views/studio/SceneLibraryPage.jsx"));
 const AssetCatalogPage = lazy(() => import("../views/studio/AssetCatalogPage.jsx"));
 const DiagnosticsPage = lazy(() => import("../views/studio/DiagnosticsPage.jsx"));
+const NotFoundPage = lazy(() => import("../views/not-found/NotFoundPage.jsx"));
 const routerList=[
   {
     path:'/',
@@ -66,6 +68,12 @@ const router = createBrowserRouter(
         <Route path="assets" element={<Suspense fallback={<LoadingPage />}><AssetCatalogPage /></Suspense>} />
         <Route path="diagnostics" element={<Suspense fallback={<LoadingPage />}><DiagnosticsPage /></Suspense>} />
       </Route>
+      {/* 对用户更容易记忆的短路径，统一指向规范页面。 */}
+      <Route path="/workspace" element={<Navigate to="/studio" replace />} />
+      <Route path="/workbench" element={<Navigate to="/tools/asset-workbench" replace />} />
+      <Route path="/showroom" element={<Navigate to="/viewer/harvester" replace />} />
+      <Route path="/warehouse" element={<Navigate to="/viewer/warehouse" replace />} />
+      <Route path="*" element={<Suspense fallback={<LoadingPage />}><NotFoundPage /></Suspense>} />
     </Route>
   )
 );

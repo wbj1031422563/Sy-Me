@@ -3,6 +3,7 @@ import LightColumnExtension from "./LightColumnExtension.jsx";
 import ShowroomFloorExtension from "./ShowroomFloorExtension.jsx";
 import SpotRigExtension from "./SpotRigExtension.jsx";
 import BackdropExtension from "./BackdropExtension.jsx";
+import WarehouseShellExtension from "../warehouse/WarehouseShellExtension.jsx";
 import { SHOWROOM_PROP_TYPES } from "./showroom-skins.js";
 
 let registered = false;
@@ -14,6 +15,7 @@ export function registerShowroomProps() {
   sceneRegistry.registerNode(SHOWROOM_PROP_TYPES.SHOWROOM_FLOOR, ShowroomFloorExtension);
   sceneRegistry.registerNode(SHOWROOM_PROP_TYPES.SPOT_RIG, SpotRigExtension);
   sceneRegistry.registerNode(SHOWROOM_PROP_TYPES.BACKDROP, BackdropExtension);
+  sceneRegistry.registerNode("warehouse-shell", WarehouseShellExtension);
   registered = true;
 }
 

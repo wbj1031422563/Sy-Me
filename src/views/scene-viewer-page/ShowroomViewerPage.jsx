@@ -4,6 +4,7 @@ import SceneViewer from "../../viewer/SceneViewer.jsx";
 import { getShowroomEntry } from "../../scenes/showroom-catalog.js";
 import { getShowcaseLibraryEntry } from "../../features/asset-workbench/showcase-library.js";
 import HarvesterPage from "./harvester-page.jsx";
+import WarehouseViewerPage from "./WarehouseViewerPage.jsx";
 import "./harvester-page.less";
 
 /**
@@ -52,6 +53,10 @@ export default function ShowroomViewerPage() {
 
   if (status === "harvester") {
     return <HarvesterPage />;
+  }
+
+  if (sceneId === "warehouse") {
+    return <WarehouseViewerPage />;
   }
 
   if (status === "legacy" && catalogEntry?.route) {

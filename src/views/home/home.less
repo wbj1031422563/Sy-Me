@@ -3,6 +3,15 @@
   position: relative;
   z-index: 20;
 
+  .home-product-navigation {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(1180px, calc(100% - 44px));
+    border-bottom: 1px solid color-mix(in srgb, var(--page-border) 70%, transparent);
+  }
+
   .home-page-theme-control {
     position: absolute;
     z-index: 40;
@@ -144,6 +153,55 @@
     color: var(--page-text);
   }
 
+  .home-workflow-section {
+    position: relative;
+    width: min(1180px, 92%);
+    margin: 0 auto 76px;
+    color: var(--page-text);
+
+    .home-entry-heading {
+      margin-bottom: 22px;
+
+      p {
+        margin: 2px auto 0;
+        color: var(--page-muted);
+        font-size: 12px;
+      }
+    }
+  }
+
+  .home-workflow-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .home-workflow-card {
+    display: grid;
+    gap: 7px;
+    min-height: 150px;
+    padding: 15px;
+    border: 1px solid var(--page-border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--page-surface) 82%, transparent);
+    color: var(--page-text);
+    text-align: left;
+    cursor: pointer;
+    transition: .2s ease;
+
+    span { color: var(--page-accent); font-size: 10px; letter-spacing: .14em; }
+    strong { font-size: 14px; }
+    small { min-height: 34px; color: var(--page-muted); font-size: 10px; line-height: 1.6; }
+    em { margin-top: auto; color: var(--page-accent); font-size: 10px; font-style: normal; }
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--page-accent);
+      background: color-mix(in srgb, var(--page-accent) 10%, var(--page-surface));
+      transform: translateY(-3px);
+    }
+  }
+
   .home-entry-heading {
     display: grid;
     gap: 6px;
@@ -271,6 +329,13 @@
 
 @media (max-width: 720px) {
   .home {
+    .home-product-navigation {
+      position: relative;
+      top: auto;
+      left: auto;
+      transform: none;
+    }
+
     .home-hero-actions {
       flex-direction: column;
       width: min(280px, 100%);
@@ -285,5 +350,11 @@
       grid-template-columns: 1fr;
       grid-gap: 22px;
     }
+
+    .home-workflow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+}
+
+@media (max-width: 460px) {
+  .home .home-workflow-grid { grid-template-columns: 1fr; }
 }

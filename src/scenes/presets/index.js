@@ -22,6 +22,12 @@ export {
 } from "./harvester-preset.js";
 
 export {
+  WAREHOUSE_ZONE_TYPES,
+  WAREHOUSE_ZONES,
+  createWarehouseScene,
+} from "./warehouse-preset.js";
+
+export {
   HARVESTER_VISIBILITY_PRESETS,
   applyHarvesterVisibilityPreset,
   findVisibilityPreset,

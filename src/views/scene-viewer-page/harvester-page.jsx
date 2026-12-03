@@ -287,6 +287,7 @@ function ShowcaseLanding({ inputRef, status, message, onChoose, onFileChange, on
       {message && <div className="harvester-showcase-error" role="alert">{message}</div>}
       <div className="harvester-showcase-landing-links">
         <Link to="/">返回门户</Link>
+        <Link to="/studio">统一工作区</Link>
         <Link to="/tools/asset-workbench">编辑入口 · 资产工作台</Link>
       </div>
       <small>支持单模型与多模型多选（按原坐标自动装配）；文件只在当前浏览器会话中使用，不会上传。</small>
@@ -410,6 +411,7 @@ function ShowroomChrome({
               {twinMode ? "退出主体状态" : "主体状态"}
             </button>
             <Link to="/tools/asset-workbench">编辑</Link>
+            <Link to="/studio">工作区</Link>
             <Link to="/">门户</Link>
             <button type="button" className="harvester-showroom-fit" onClick={onFitModels} disabled={!loadStatus?.loaded}>
               适配模型

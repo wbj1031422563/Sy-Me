@@ -42,7 +42,7 @@ with sync_playwright() as playwright:
     page.locator("button").filter(has_text="技术演示").first.click(force=True, timeout=60000)
     page.locator("button").filter(has_text="技术 EXR").first.click(force=True, timeout=60000)
 
-    model_input = page.locator('input[type="file"][accept*=".glb"]')
+    model_input = page.locator('input[type="file"][accept*=".glb"]').first
     model_input.set_input_files({
         "name": "probe.glb",
         "mimeType": "model/gltf-binary",

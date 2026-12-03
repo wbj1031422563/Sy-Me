@@ -8,6 +8,7 @@ import {
   createHarvesterThemeScene,
   HARVESTER_THEMES,
 } from "../../scenes/presets/harvester-preset.js";
+import { createWarehouseScene } from "../../scenes/presets/warehouse-preset.js";
 import { WORKSPACE_HEADER_MOTION, WORKSPACE_KNIFE_SHOT } from "../../scenes/presets/header-motion.js";
 import ClipMotionPanel from "./ClipMotionPanel.jsx";
 import MotionCapabilityPanel from "./MotionCapabilityPanel.jsx";
@@ -31,8 +32,10 @@ import ModelAssemblyPanel from "./ModelAssemblyPanel.jsx";
 import AssemblyPresetPanel from "./AssemblyPresetPanel.jsx";
 import ModelHierarchyPanel from "./ModelHierarchyPanel.jsx";
 import BatchModelLoadPanel from "./BatchModelLoadPanel.jsx";
+import WarehouseAssetPanel from "./WarehouseAssetPanel.jsx";
 import ToolboxSettingsPanel from "./ToolboxSettingsPanel.jsx";
 import { consumeLocalAsset } from "./local-asset-session.js";
+import { ProductRouteTrail } from "../../components/ProductNavigation.jsx";
 import useSceneHistory from "./useSceneHistory.js";
 import useModelLoader from "./useModelLoader.js";
 import { applyOptimizationPlan, getOptimizationPlan } from "./scene-optimization.js";
@@ -168,6 +171,37 @@ function createDefaultScene() {
       assetFormat: "glb",
       assetSource: "demo",
     })),
+  });
+}
+
+function createWarehouseWorkbenchScene() {
+  const scene = createWarehouseScene({
+    title: "农机仓库 · 资产工作台",
+  });
+  return normalizeScene({
+    ...scene,
+    visualPreset: "custom",
+    models: [
+      {
+        id: "warehouse-structure",
+        assetId: "warehouse-structure",
+        label: "仓库结构（待加载）",
+        url: "",
+        position: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale: 1,
+        visible: true,
+        variantTarget: false,
+        parentId: null,
+        assemblyId: "warehouse-structure",
+        assetFormat: "glb",
+        assetSource: "pending",
+        autoFrame: false,
+        warehouseRole: "structure",
+        warehouseZoneId: null,
+        loadPriority: 0,
+      },
+    ],
   });
 }
 
@@ -402,7 +436,9 @@ export default function AssetWorkbench() {
       const imported = JSON.parse(await file.text());
       const migration = migrateSceneDocument(imported);
       const importedScene = normalizeScene(migration.scene);
-      if (!hasRenderableModelUrl(importedScene.models)) {
+      const allowsPendingWarehouse = importedScene.kind === "warehouse"
+        && importedScene.models?.length > 0;
+      if (!hasRenderableModelUrl(importedScene.models) && !allowsPendingWarehouse) {
         throw new Error("场景配置缺少可预览的 models URL");
       }
       const nextTheme = THEME_LABELS[importedScene.theme] ? importedScene.theme : "studio";
@@ -571,7 +607,9 @@ export default function AssetWorkbench() {
         throw new Error("没有可恢复的有效场景");
       }
       const restoredScene = normalizeScene(saved.scene);
-      if (!hasRenderableModelUrl(restoredScene.models)) {
+      const allowsPendingWarehouse = restoredScene.kind === "warehouse"
+        && restoredScene.models?.length > 0;
+      if (!hasRenderableModelUrl(restoredScene.models) && !allowsPendingWarehouse) {
         throw new Error("本地方案缺少可预览的模型 URL");
       }
       setTheme(saved.theme || "studio");
@@ -902,6 +940,61 @@ export default function AssetWorkbench() {
     }));
   };
 
+  const updateActiveWarehouseModel = (patch) => {
+    if (!scene.warehouse || !activeModel) return;
+    updateVisualScene((previous) => ({
+      ...previous,
+      models: previous.models.map((model) => model.id === activeModel.id
+        ? { ...model, ...patch }
+        : model),
+    }));
+    setMessage(`已更新仓库资产“${activeModel.label || activeModel.id}”的空间配置。`);
+  };
+
+  const toggleWarehouseShell = (visible) => {
+    if (!scene.warehouse) return;
+    const defaultShell = createWarehouseScene().extensions.find((extension) => extension.type === "warehouse-shell");
+    updateVisualScene((previous) => ({
+      ...previous,
+      extensions: visible
+        ? [
+          ...(previous.extensions || []).filter((extension) => extension.type !== "warehouse-shell"),
+          defaultShell,
+        ]
+        : (previous.extensions || []).filter((extension) => extension.type !== "warehouse-shell"),
+    }));
+    setMessage(visible ? "已显示程序化仓库结构。" : "已隐藏程序化仓库结构。 ");
+  };
+
+  const focusWarehouseZone = (zone) => {
+    if (!zone?.shotId) return;
+    runtimeRef.current?.dispatch({ type: "autoplay/set", payload: { value: false } });
+    runtimeRef.current?.dispatch({ type: "shot/set", payload: { id: zone.shotId } });
+    setCameraShotId(zone.shotId);
+    setMessage(`已切换到仓库分区“${zone.label}”。`);
+  };
+
+  const loadWarehouseTemplate = () => {
+    cancelModelLoads();
+    releaseAllModelUrls();
+    if (backgroundUrlRef.current) URL.revokeObjectURL(backgroundUrlRef.current);
+    backgroundUrlRef.current = null;
+    replaceScene(createWarehouseWorkbenchScene());
+    setTheme("studio");
+    setBackgroundPreset("studio");
+    setVisualPresetId("custom");
+    setCameraShotId("hero");
+    setSelectedModelId("warehouse-structure");
+    setAssetManifest({ model: null, models: {}, background: null });
+    setBatchQueue([]);
+    setReports({});
+    setModelHierarchies({});
+    setModelSockets({});
+    setSelectedNodeIds({});
+    resetPreviewForModel();
+    setMessage("已载入仓库资产工作台模板，请先加载仓库结构或批量加入设备。 ");
+  };
+
   const resetActiveModelTransform = () => {
     updateActiveModelTransform({
       position: [0, 0, 0],
@@ -1201,6 +1294,9 @@ export default function AssetWorkbench() {
       assemblyId: null,
       assetFormat: "",
       assetSource: "pending",
+      ...(scene.kind === "warehouse"
+        ? { warehouseRole: "machine", warehouseZoneId: "display" }
+        : {}),
     };
     updateScene((previous) => ({ ...previous, models: [...previous.models, nextModel] }));
     setSelectedModelId(id);
@@ -1577,7 +1673,10 @@ export default function AssetWorkbench() {
 
       <aside className={`asset-workbench-panel ${compactToolbox ? "is-compact" : ""}`}>
         <div className="asset-workbench-title">
-          <span>收获机视觉工作台</span>
+          <div className="asset-workbench-title-copy">
+            <ProductRouteTrail current={scene.kind === "warehouse" ? "仓库资产工作台" : "资产工作台"} />
+            <span>{scene.kind === "warehouse" ? "农机仓库资产工作台" : "收获机视觉工作台"}</span>
+          </div>
           <PageThemeControl className="asset-page-theme-control" label="主题" />
           <small>Asset Lab</small>
         </div>
@@ -1682,6 +1781,9 @@ export default function AssetWorkbench() {
             </button>
             <button type="button" className="asset-secondary-button" disabled={busy} onClick={resetWorkspace}>
               恢复完整默认
+            </button>
+            <button type="button" className="asset-secondary-button" disabled={busy} onClick={loadWarehouseTemplate}>
+              载入仓库模板
             </button>
             <button type="button" className="asset-secondary-button" disabled={busy} onClick={captureScene}>
               导出当前画面
@@ -1798,6 +1900,15 @@ export default function AssetWorkbench() {
             ＋ 新增模型槽位
           </button>
         </section>
+
+        <WarehouseAssetPanel
+          scene={scene}
+          model={activeModel}
+          onUpdateModel={updateActiveWarehouseModel}
+          onToggleShell={toggleWarehouseShell}
+          onFocusZone={focusWarehouseZone}
+          onLoadTemplate={loadWarehouseTemplate}
+        />
 
         <ModelAssemblyPanel
           models={scene.models}

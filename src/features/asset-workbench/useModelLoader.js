@@ -90,7 +90,15 @@ export default function useModelLoader({
       resetPreviewForModel();
       updateScene((previous) => ({
         ...setKnifeView(previous, Boolean(matchingPreset)),
-        title: "收获机视觉工作台",
+        title: previous.kind === "warehouse" ? previous.title : "收获机视觉工作台",
+        extensions: previous.kind === "warehouse"
+          && previous.models.find((model) => model.id === modelId)?.warehouseRole === "structure"
+          ? (previous.extensions || []).filter((extension) => extension.type !== "warehouse-shell")
+          : previous.extensions,
+        warehouse: previous.kind === "warehouse"
+          && previous.models.find((model) => model.id === modelId)?.warehouseRole === "structure"
+          ? { ...previous.warehouse, structureSource: "model" }
+          : previous.warehouse,
         models: previous.models.map((model, index) =>
           (model.id === modelId || (!modelId && index === 0))
             ? {
@@ -227,6 +235,9 @@ export default function useModelLoader({
             assemblyId: batchAssemblyId,
             assetFormat: nextReport.format,
             assetSource: "local",
+            ...(sceneRef.current.kind === "warehouse"
+              ? { warehouseRole: "machine", warehouseZoneId: "display" }
+              : {}),
             // 装配必须关闭：逐件 autoFrame 会把分件独立挪到原点，破坏 CAD 重合
             autoFrame: !assembleInPlace,
             nodeVisibility: undefined,
@@ -320,6 +331,14 @@ export default function useModelLoader({
       resetPreviewForModel();
       updateScene((previous) => ({
         ...setKnifeView(previous, Boolean(preset.motionTracks?.length)),
+        extensions: previous.kind === "warehouse"
+          && previous.models.find((model) => model.id === modelId)?.warehouseRole === "structure"
+          ? (previous.extensions || []).filter((extension) => extension.type !== "warehouse-shell")
+          : previous.extensions,
+        warehouse: previous.kind === "warehouse"
+          && previous.models.find((model) => model.id === modelId)?.warehouseRole === "structure"
+          ? { ...previous.warehouse, structureSource: "model" }
+          : previous.warehouse,
         models: previous.models.map((model, index) =>
           (model.id === modelId || (!modelId && index === 0))
             ? {
