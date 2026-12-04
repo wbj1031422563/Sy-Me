@@ -46,7 +46,13 @@ import { buildNodeHierarchy, mergeById, inspectModel, PREFIX } from "./conventio
 import { normalizeScene } from "../core/scene/scene-normalize.js";
 import PageThemeControl from "../features/page-theme/PageThemeControl.jsx";
 import { inspectWebGLContext } from "./webgl-info.js";
-import { applyQualityTier, nextQualityTier, resolveModelLodUrl, QUALITY_TIER_LABELS } from "./adaptive-quality.js";
+import {
+  applyQualityTier,
+  getInitialQualityTier,
+  nextQualityTier,
+  resolveModelLodUrl,
+  QUALITY_TIER_LABELS,
+} from "./adaptive-quality.js";
 import { isModelGroupSettled, planModelLoadGroups } from "./progressive-model-load.js";
 import { createSceneRuntime, useSceneRuntime } from "../core/scene/scene-runtime.js";
 import {
@@ -1446,6 +1452,15 @@ export default function SceneViewer({
     [isShowcase, ui]
   );
   const normalizedScene = useMemo(() => normalizeScene(scene), [scene]);
+  const modelCount = normalizedScene.models.length;
+  const configuredInitialQualityTier = normalizedScene.renderer?.initialQualityTier;
+  const initialQualityTier = useMemo(
+    () => getInitialQualityTier({
+      modelCount,
+      renderer: { initialQualityTier: configuredInitialQualityTier },
+    }),
+    [configuredInitialQualityTier, modelCount]
+  );
   const runtimeRef = useRef(null);
   if (!runtimeRef.current) runtimeRef.current = createSceneRuntime(normalizedScene);
   const runtime = runtimeRef.current;
@@ -1476,7 +1491,7 @@ export default function SceneViewer({
   const [renderInfo, setRenderInfo] = useState(null);
   const [rendererContextStatus, setRendererContextStatus] = useState("ready");
   const [adaptiveQuality, setAdaptiveQuality] = useState(normalizedScene.renderer?.adaptiveQuality !== false);
-  const [qualityTier, setQualityTier] = useState("high");
+  const [qualityTier, setQualityTier] = useState(initialQualityTier);
   const qualityCountersRef = useRef({ down: 0, up: 0 });
   const [nodeVisibility, setNodeVisibility] = useState({});
   const [autoRotate, setAutoRotate] = useState(Boolean(normalizedScene.controls?.autoRotate));
@@ -1568,9 +1583,9 @@ export default function SceneViewer({
 
   useEffect(() => {
     setAdaptiveQuality(normalizedScene.renderer?.adaptiveQuality !== false);
-    setQualityTier("high");
+    setQualityTier(initialQualityTier);
     qualityCountersRef.current = { down: 0, up: 0 };
-  }, [normalizedScene.renderer?.adaptiveQuality]);
+  }, [initialQualityTier, normalizedScene.renderer?.adaptiveQuality]);
 
   useEffect(() => {
     if (!presentationMode) return undefined;

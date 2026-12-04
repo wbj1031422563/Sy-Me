@@ -4,6 +4,37 @@ export const QUALITY_TIER_LABELS = Object.freeze({
   performance: "性能优先",
 });
 
+/**
+ * 根据浏览器可见的硬件信息选择首帧画质。
+ *
+ * 这里只决定“首次进入”使用的档位，后续仍由运行时 FPS / Draw Call /
+ * 三角面采样自动升降级；没有硬件信息时保持原来的高质量默认值。
+ */
+export function getInitialQualityTier(scene, navigatorLike = globalThis.navigator) {
+  const requested = scene?.renderer?.initialQualityTier;
+  if (requested === "performance" || requested === "balanced" || requested === "high") {
+    return requested;
+  }
+
+  const deviceMemory = Number(navigatorLike?.deviceMemory);
+  const hardwareConcurrency = Number(navigatorLike?.hardwareConcurrency);
+  const modelCount = Number.isFinite(scene?.modelCount)
+    ? scene.modelCount
+    : Array.isArray(scene?.models)
+      ? scene.models.length
+      : 0;
+  const heavyScene = modelCount >= 8;
+  const lowMemory = Number.isFinite(deviceMemory) && deviceMemory > 0 && deviceMemory <= 2;
+  const limitedMemory = Number.isFinite(deviceMemory) && deviceMemory > 0 && deviceMemory <= 4;
+  const limitedCpu = Number.isFinite(hardwareConcurrency) && hardwareConcurrency > 0 && hardwareConcurrency <= 4;
+
+  if (lowMemory || (heavyScene && limitedMemory && limitedCpu)) return "performance";
+  if (limitedMemory || limitedCpu || (heavyScene && hardwareConcurrency > 0 && hardwareConcurrency <= 6)) {
+    return "balanced";
+  }
+  return "high";
+}
+
 export function nextQualityTier(currentTier, stats, counters = { down: 0, up: 0 }) {
   const fps = Number.isFinite(stats?.fps) ? stats.fps : 60;
   const triangles = Number.isFinite(stats?.triangles) ? stats.triangles : 0;

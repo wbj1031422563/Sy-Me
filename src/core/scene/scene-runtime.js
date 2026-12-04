@@ -122,8 +122,14 @@ export function createSceneRuntime(scene) {
     syncScene: (nextScene) => {
       if (!nextScene || nextScene === currentScene) return;
       const previousModels = new Map((currentScene.models || []).map((model) => [model.id, model]));
+      const nextModels = nextScene.models || [];
+      const modelSourceChanged = previousModels.size !== nextModels.length
+        || nextModels.some((model) => {
+          const previousModel = previousModels.get(model.id);
+          return !previousModel || previousModel.url !== model.url;
+        });
       const nextVisibility = Object.fromEntries(
-        (nextScene.models || []).map((model) => {
+        nextModels.map((model) => {
           const previousModel = previousModels.get(model.id);
           const modelVisibilityChanged = previousModel?.visible !== model.visible;
           return [
@@ -145,7 +151,13 @@ export function createSceneRuntime(scene) {
         ...state.parsedShots.map((shot) => shot.id),
       ]);
       const validVariantIds = new Set((nextScene.materialVariants || []).map((variant) => variant.id));
-      const shotId = shotChanged || !validShotIds.has(state.shotId)
+      // 适配模型会生成 __focus_* 临时镜头。背景、皮肤、显隐等非模型变更
+      // 不应把用户刚构好的镜头强制拉回 hero；真正换模型时再交给自动构图处理。
+      const keepRuntimeShot = !shotChanged
+        && !modelSourceChanged
+        && typeof state.shotId === "string"
+        && state.shotId.startsWith("__focus_");
+      const shotId = shotChanged || (!validShotIds.has(state.shotId) && !keepRuntimeShot)
         ? nextShotId
         : state.shotId;
       const variantId = variantChanged || !validVariantIds.has(state.variantId)

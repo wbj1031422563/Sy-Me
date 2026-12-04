@@ -382,6 +382,7 @@ function ShowroomChrome({
   onTour,
   onVariant,
   onTwinMode,
+  onResetView,
   onExportPack,
   onFitModels,
   selectedPart,
@@ -439,6 +440,9 @@ function ShowroomChrome({
         <div className="harvester-showroom-control-label">常用操作</div>
         <div className="harvester-showroom-panel harvester-showroom-panel-actions">
           <div className="harvester-showroom-panel-body harvester-showroom-quick-actions">
+            <button type="button" className="harvester-showroom-primary-action" onClick={onResetView}>
+              回到主视觉
+            </button>
             <button type="button" className={twinMode ? "is-active" : ""} onClick={() => onTwinMode(!twinMode)}>
               {twinMode ? "退出主体状态" : "主体状态"}
             </button>
@@ -915,6 +919,18 @@ export default function HarvesterPage() {
   );
   const guide = useMemo(() => buildShowroomGuide(liveScene, loadStatus), [liveScene, loadStatus]);
 
+  const resetShowroomView = () => {
+    const defaultShotId = liveScene?.camera?.defaultShot;
+    const shotId = guide.playableIds.includes(defaultShotId)
+      ? defaultShotId
+      : guide.playableIds[0];
+    if (!shotId) return;
+    runtimeRef.current?.dispatch({ type: "autoplay/set", payload: { value: false } });
+    runtimeRef.current?.dispatch({ type: "shot/set", payload: { id: shotId } });
+    setSelectedPartId(null);
+    setMessage("已回到主视觉。可继续拖拽调整镜头。");
+  };
+
   const chooseLocalModels = async (event) => {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
@@ -1152,6 +1168,7 @@ export default function HarvesterPage() {
         onTour={toggleTour}
         onVariant={setVariant}
         onTwinMode={setTwinMode}
+        onResetView={resetShowroomView}
         onFitModels={() => sceneApiRef.current?.focusAllModels()}
         selectedPart={selectedPart}
         onPartFocus={(part) => {
