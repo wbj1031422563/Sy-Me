@@ -12,7 +12,7 @@ export default function VehicleMotionPanel({ config, onChange, onReset }) {
       <div className="asset-capability-heading">
         <div>
           <h3>整车运动预览</h3>
-          <p>驱动整车外层装配，不改变 GLB 内部父子结构；后续可叠加轮系、割台和工况动作。</p>
+          <p>这里控制整车前进、倒退或原地旋转，不改变 GLB 内部父子结构；轮系、割台等部件动作在“动作检查”中单独预览。</p>
         </div>
         <span className={`asset-capability-state ${playing ? "is-ready" : ""}`}>
           {playing ? "播放中" : "已暂停"}
@@ -100,7 +100,9 @@ export default function VehicleMotionPanel({ config, onChange, onReset }) {
       )}
 
       <p className="asset-workbench-hint" role="status">
-        {motion.mode === "rotate" ? "原地旋转不会改变模型的空间坐标。" : "直线往返默认沿展台纵向移动，适合先验证整车运动链路。"}
+        {motion.mode === "rotate"
+          ? "原地旋转不会改变模型的空间坐标。"
+          : "直线往返默认按模型 +Z 轴前进，正向/反向会控制整车前进或倒退；机器状态中的“行驶/收割”也会同步移动整车。"}
       </p>
     </section>
   );

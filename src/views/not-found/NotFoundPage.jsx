@@ -13,7 +13,6 @@ export default function NotFoundPage() {
       <div className="not-found-actions">
         <Link className="not-found-primary" to={PRODUCT_ROUTES.workspace}>进入统一工作区 →</Link>
         <Link to={PRODUCT_ROUTES.portal}>返回门户</Link>
-        <Link to={PRODUCT_ROUTES.workbench}>直接打开资产工作台</Link>
       </div>
     </main>
   );

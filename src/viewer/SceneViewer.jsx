@@ -913,6 +913,23 @@ function SceneContent({
   const background = env.background || "#05060a";
   const controlsCfg = scene.controls || {};
   const cameraConstraints = useMemo(() => resolveCameraConstraints(scene.controls), [scene.controls]);
+  const machineIsDriving = scene.machine?.enabled
+    && (machine?.state === "driving" || machine?.state === "harvesting");
+  const configuredVehicleMotion = vehicleMotion || scene.vehicleMotion || {};
+  // 机器状态面板的“行驶/收割”也必须驱动整车根节点；否则只会触发轮组示意动画。
+  const resolvedVehicleMotion = machineIsDriving
+    ? {
+      ...configuredVehicleMotion,
+      enabled: true,
+      playing: true,
+      mode: "drive",
+      speed: Math.max(
+        0.4,
+        Math.min(8, (Number(machine?.telemetry?.speed) || 0) / 3.6)
+      ),
+      forwardAxis: configuredVehicleMotion.forwardAxis || "z",
+    }
+    : configuredVehicleMotion;
   const stageGroundY = scene.assemblyMeta?.groundY ?? scene.ground?.y ?? 0;
   const defaultModelId = models[0]?.id;
   const modelById = new Map(renderModels.map((model) => [model.id, model]));
@@ -1083,7 +1100,7 @@ function SceneContent({
 
       <VehicleMotionDriver
         rootRef={assemblyRootRef}
-        config={vehicleMotion || scene.vehicleMotion}
+        config={resolvedVehicleMotion}
         motionKey={models.map((model) => `${model.id}:${model.url || ""}`).join("|")}
         onStop={() => onVehicleMotionStop?.()}
       />
@@ -1134,11 +1151,18 @@ function SceneContent({
           }
         }}
         autoRotateSpeed={controlsCfg.autoRotateSpeed ?? 0.6}
-        enableDamping
-        dampingFactor={0.08}
+        enableDamping={controlsCfg.enableDamping !== false}
+        dampingFactor={controlsCfg.dampingFactor ?? 0.08}
         enablePan={controlsCfg.enablePan ?? true}
+        enableRotate={controlsCfg.enableRotate ?? true}
+        enableZoom={controlsCfg.enableZoom ?? true}
+        screenSpacePanning={controlsCfg.screenSpacePanning ?? true}
+        rotateSpeed={controlsCfg.rotateSpeed ?? 0.7}
+        zoomSpeed={controlsCfg.zoomSpeed ?? 0.8}
+        panSpeed={controlsCfg.panSpeed ?? 0.8}
         minDistance={Math.min(controlsCfg.minDistance ?? 1.5, shot?.fitDistance ?? Infinity)}
-        maxDistance={Math.max(controlsCfg.maxDistance ?? 12, shot?.fitDistance ?? 0)}
+        maxDistance={Math.max(controlsCfg.maxDistance ?? 80, shot?.fitDistance ?? 0)}
+        minPolarAngle={controlsCfg.minPolarAngle ?? 0.12}
         maxPolarAngle={controlsCfg.maxPolarAngle ?? cameraConstraints.maxPolarAngle}
       />
       <CameraGroundGuard
@@ -1382,6 +1406,7 @@ const VIEWER_UI_DEFAULTS = {
     machine: true,
     themeControl: true,
     utility: true,
+    gestureHint: true,
   },
   studio: {
     header: true,
@@ -1392,6 +1417,7 @@ const VIEWER_UI_DEFAULTS = {
     machine: true,
     themeControl: true,
     utility: true,
+    gestureHint: true,
   },
 };
 
@@ -1814,6 +1840,40 @@ export default function SceneViewer({
     runtime.dispatch({ type: "shot/set", payload: { id: "__focus_all" } });
   }, [models, runtime, visibility]);
 
+  // 模型源真正发生变化后，等新模型完成解析再自动构图一次。
+  // 仅在场景声明 autoFrameOnLoad 时对首次挂载自动构图；预设展厅仍以 defaultShot 为准。
+  // 用户手动切换镜头后不会被加载状态反复打断。
+  const previousSourceModelKeyRef = useRef(sourceModelKey);
+  const pendingSourceAutoFrameRef = useRef(false);
+  const initialAutoFrameDoneRef = useRef(false);
+  useEffect(() => {
+    if (previousSourceModelKeyRef.current === sourceModelKey) return;
+    previousSourceModelKeyRef.current = sourceModelKey;
+    pendingSourceAutoFrameRef.current = true;
+  }, [sourceModelKey]);
+
+  useEffect(() => {
+    const initialAutoFrame = normalizedScene.camera?.autoFrameOnLoad === true
+      && !initialAutoFrameDoneRef.current;
+    if (!pendingSourceAutoFrameRef.current && !initialAutoFrame) return undefined;
+    const sourceModels = models.filter((model) => model.url);
+    const readyModels = sourceModels.filter((model) => (
+      model.url
+      && (
+        modelsInfo[model.id]?.loadedUrl === model.url
+        || modelErrors[model.id]
+      )
+    ));
+    if (sourceModels.length === 0 || readyModels.length < sourceModels.length) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      if (!pendingSourceAutoFrameRef.current && !initialAutoFrame) return;
+      pendingSourceAutoFrameRef.current = false;
+      initialAutoFrameDoneRef.current = true;
+      focusAllModels();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusAllModels, modelErrors, models, modelsInfo, normalizedScene.camera?.autoFrameOnLoad, sourceModelKey]);
+
   useEffect(() => {
     onSceneApiReady?.({ ...sceneApi, focusAllModels });
   }, [focusAllModels, onSceneApiReady, sceneApi]);
@@ -1938,6 +1998,13 @@ export default function SceneViewer({
     runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
     runtime.dispatch({ type: "shot/set", payload: { id: nextShotId } });
   }, [runtime]);
+
+  const resetView = useCallback(() => {
+    const nextShotId = normalizedScene.camera?.defaultShot || shots[0]?.id;
+    if (!nextShotId) return;
+    runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
+    runtime.dispatch({ type: "shot/set", payload: { id: nextShotId } });
+  }, [normalizedScene.camera?.defaultShot, runtime, shots]);
 
   const bootstrapLiftY = (
     normalizedScene.assemblyMeta?.adaptiveGround === true
@@ -2188,6 +2255,13 @@ export default function SceneViewer({
                 <button type="button" onClick={() => setPresentationMode(true)}>纯净展示</button>
               </div>
             )}
+          </div>
+        )}
+        {uiFlags.gestureHint && (
+          <div className="scene-viewer-gesture-hint" role="note">
+            <span>拖拽旋转 · 滚轮缩放 · 右键平移</span>
+            <button type="button" onClick={resetView}>初始视角</button>
+            <button type="button" onClick={focusAllModels}>适配全部</button>
           </div>
         )}
         {presentationMode && (

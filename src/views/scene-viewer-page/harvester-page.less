@@ -184,10 +184,10 @@
 }
 
 .harvester-showroom-quick-actions {
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 
-  .harvester-showroom-fit { grid-column: 1 / -1; }
+  .harvester-showroom-fit { grid-column: auto; }
 
   button,
   a {
@@ -254,6 +254,25 @@
     transform 0.32s ease,
     opacity 0.24s ease,
     visibility 0s;
+}
+
+.harvester-showroom-control-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 1px 4px -3px;
+  color: var(--page-muted);
+  font-size: 9px;
+  letter-spacing: .14em;
+  line-height: 1.2;
+  user-select: none;
+
+  &::before {
+    content: "";
+    width: 18px;
+    height: 1px;
+    background: color-mix(in srgb, var(--page-accent) 55%, transparent);
+  }
 }
 
 .harvester-showroom-drawer-toggle {
@@ -594,6 +613,60 @@
   accent-color: var(--page-accent);
 }
 
+.harvester-showroom-loading {
+  position: fixed;
+  top: 96px;
+  left: 50%;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(280px, calc(100vw - 32px));
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--page-accent) 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--page-panel) 84%, transparent);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .18);
+  color: var(--page-text);
+  transform: translateX(-50%);
+  pointer-events: none;
+  backdrop-filter: blur(12px);
+
+  > span:last-child {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  strong {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .04em;
+  }
+
+  small {
+    overflow: hidden;
+    color: var(--page-muted);
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.harvester-showroom-loading-spinner {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  border: 1.5px solid color-mix(in srgb, var(--page-accent) 28%, transparent);
+  border-top-color: var(--page-accent);
+  border-radius: 50%;
+  animation: harvester-showroom-spin .8s linear infinite;
+}
+
+@keyframes harvester-showroom-spin {
+  to { transform: rotate(360deg); }
+}
+
 .harvester-showroom-mesh-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -848,6 +921,11 @@
     flex-direction: column;
   }
 
+  .harvester-showroom-loading {
+    top: 128px;
+    max-width: calc(100vw - 24px);
+  }
+
   .harvester-showroom-drawer-toggle {
     top: auto;
     bottom: 12px;
@@ -892,5 +970,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .harvester-showroom-rail,
-  .harvester-showroom-rail.is-open { transition: none; }
+  .harvester-showroom-rail.is-open,
+  .harvester-showroom-loading-spinner { transition: none; animation: none; }
 }

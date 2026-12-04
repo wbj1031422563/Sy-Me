@@ -11,6 +11,7 @@ import {
 } from "./scene-schema.js";
 import {
   clampCameraConfig,
+  clampControlsConfig,
   clampEnvironment,
   clampGround,
   clampModelTransform,
@@ -84,13 +85,15 @@ export function normalizeScene(input = {}) {
       noise: source.particles?.noise ?? 1,
     },
     controls: {
-      ...(source.controls || {}),
-      autoRotate: source.controls?.autoRotate ?? false,
+      ...clampControlsConfig(source.controls || {}),
     },
     vehicleMotion: {
       enabled: rawVehicleMotion.enabled ?? false,
       playing: rawVehicleMotion.playing ?? false,
       mode: rawVehicleMotion.mode === "rotate" ? "rotate" : "drive",
+      forwardAxis: ["x", "-x", "z", "-z"].includes(rawVehicleMotion.forwardAxis)
+        ? rawVehicleMotion.forwardAxis
+        : "z",
       speed: Math.min(8, Math.max(0.05, Number(rawVehicleMotion.speed) || 1.2)),
       rotationSpeed: Math.min(6.28, Math.max(0.05, Number(rawVehicleMotion.rotationSpeed) || 0.65)),
       direction: rawVehicleMotion.direction === -1 ? -1 : 1,

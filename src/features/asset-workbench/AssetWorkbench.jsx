@@ -166,6 +166,35 @@ function createDefaultScene() {
   });
   return normalizeScene({
     ...scene,
+    // 工作台先以中性的白色展台作为稳定基线；高级主题仍可在视觉工具组中切换。
+    environment: {
+      ...scene.environment,
+      background: "#f6f8fa",
+      ambientIntensity: 0.42,
+      keyLight: { ...scene.environment?.keyLight, color: "#ffffff", intensity: 2.5 },
+      fillLight: { ...scene.environment?.fillLight, color: "#dcecff", intensity: 1.65 },
+      rimLight: { ...scene.environment?.rimLight, color: "#ffffff", intensity: 2.1 },
+    },
+    ground: {
+      ...scene.ground,
+      color: "#e6ebf0",
+      metalness: 0.08,
+      roughness: 0.68,
+    },
+    controls: {
+      ...scene.controls,
+      enablePan: true,
+      enableRotate: true,
+      enableZoom: true,
+      minDistance: 3,
+      maxDistance: 65,
+      minPolarAngle: 0.16,
+      maxPolarAngleDeg: 94,
+    },
+    camera: {
+      ...scene.camera,
+      defaultShot: "hero",
+    },
     visualPreset: "custom",
     models: scene.models.map((model) => ({
       ...model,
@@ -257,7 +286,7 @@ export default function AssetWorkbench() {
     canRedo,
   } = useSceneHistory(createDefaultScene);
   const [theme, setTheme] = useState("studio");
-  const [backgroundPreset, setBackgroundPreset] = useState("field");
+  const [backgroundPreset, setBackgroundPreset] = useState("studio");
   const [visualPresetId, setVisualPresetId] = useState("custom");
   const [cameraShotId, setCameraShotId] = useState("hero");
   const [selectedHotspotId, setSelectedHotspotId] = useState(null);
@@ -476,7 +505,7 @@ export default function AssetWorkbench() {
       const nextBackground = BACKGROUND_PRESETS.find((preset) => preset.files === importedScene.environment?.files);
       replaceScene(importedScene);
       setTheme(nextTheme);
-      setBackgroundPreset(nextBackground?.id || (importedScene.environment?.files ? "custom" : "field"));
+      setBackgroundPreset(nextBackground?.id || (importedScene.environment?.files ? "custom" : "studio"));
       setVisualPresetId(VISUAL_PRESETS.some((preset) => preset.id === importedScene.visualPreset)
         ? importedScene.visualPreset
         : "custom");
@@ -505,7 +534,7 @@ export default function AssetWorkbench() {
     backgroundUrlRef.current = null;
     replaceScene(createDefaultScene());
     setTheme("studio");
-    setBackgroundPreset("field");
+    setBackgroundPreset("studio");
     setVisualPresetId("custom");
     setCameraShotId("hero");
     setSelectedModelId("harvester");
@@ -665,7 +694,7 @@ export default function AssetWorkbench() {
         throw new Error("本地方案缺少可预览的模型 URL");
       }
       setTheme(saved.theme || "studio");
-      setBackgroundPreset(saved.backgroundPreset || "field");
+      setBackgroundPreset(saved.backgroundPreset || "studio");
       setVisualPresetId(saved.visualPresetId || restoredScene.visualPreset || "custom");
       const nextShotId = resolveCameraShotId(restoredScene, saved.cameraShotId);
       replaceScene({
@@ -786,7 +815,7 @@ export default function AssetWorkbench() {
     };
     replaceScene(nextScene);
     setTheme(entry.theme || entry.scene.theme || "studio");
-    setBackgroundPreset(entry.backgroundPreset || "field");
+    setBackgroundPreset(entry.backgroundPreset || "studio");
     setVisualPresetId(entry.visualPresetId || entry.scene.visualPreset || "custom");
     setCameraShotId(nextShotId);
     setSelectedModelId(resolveSelectedModelId(nextScene, entry.selectedModelId));
@@ -905,7 +934,7 @@ export default function AssetWorkbench() {
       };
       replaceScene(nextScene);
       setTheme(THEME_LABELS[nextScene.theme] ? nextScene.theme : "studio");
-      setBackgroundPreset(nextScene.environment?.files ? "custom" : "field");
+      setBackgroundPreset(nextScene.environment?.files ? "custom" : "studio");
       setVisualPresetId(VISUAL_PRESETS.some((preset) => preset.id === nextScene.visualPreset)
         ? nextScene.visualPreset
         : "custom");
@@ -1759,6 +1788,7 @@ export default function AssetWorkbench() {
           machine: false,
           themeControl: false,
           utility: false,
+          gestureHint: true,
         }}
         onRuntimeReady={handleRuntimeReady}
         onModelInspect={handleModelInspect}
@@ -1868,7 +1898,7 @@ export default function AssetWorkbench() {
           <div className="asset-tool-group-content">
         <section className="asset-action-center" aria-label="工作台快捷操作">
           <h3>快捷操作</h3>
-          <p className="asset-workbench-hint">把常用预览、诊断和配置管理集中到这里。</p>
+          <p className="asset-workbench-hint">部件动作与整车行驶分开控制：这里播放的是轮组、割台等已绑定的部件动作。</p>
           <div className="asset-action-grid">
             <button
               type="button"
@@ -1876,7 +1906,7 @@ export default function AssetWorkbench() {
               disabled={!hasMotionControls}
               onClick={playAllMotion}
             >
-              ▶ 播放全部
+              ▶ 播放部件动作
             </button>
             <button
               type="button"
@@ -1884,7 +1914,7 @@ export default function AssetWorkbench() {
               disabled={!hasMotionControls}
               onClick={pauseAllMotion}
             >
-              ❚❚ 全部暂停
+              ❚❚ 暂停部件动作
             </button>
             <button
               type="button"
@@ -1892,7 +1922,7 @@ export default function AssetWorkbench() {
               disabled={!hasMotionControls}
               onClick={resetAllMotion}
             >
-              ↺ 全部复位
+              ↺ 复位部件动作
             </button>
             <button
               type="button"

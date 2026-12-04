@@ -12,47 +12,8 @@ import { useNavigate } from "react-router-dom";
 import PageThemeControl from "../../features/page-theme/PageThemeControl.jsx";
 import { usePageTheme } from "../../theme/page-themes.js";
 import { ProductNavigation } from "../../components/ProductNavigation.jsx";
-import { PRODUCT_ROUTES, WORKFLOW_STEPS } from "../../navigation/product-navigation.js";
+import { PRODUCT_ROUTES } from "../../navigation/product-navigation.js";
 import { readWorkspaceSession } from "../../navigation/workspace-session.js";
-
-const SHOWROOM_ENTRIES = [
-  {
-    id: "harvester",
-    title: "收获机展厅",
-    subtitle: "产品主视觉 · 镜头巡演 · 热点讲解",
-    to: PRODUCT_ROUTES.showroom,
-    image: "/img/banner2.jpg",
-    featured: true,
-  },
-  {
-    id: "workbench",
-    title: "资产工作台",
-    subtitle: "装配 · 视觉方案 · 动作绑定",
-    to: PRODUCT_ROUTES.workbench,
-    image: "/img/banner2.jpg",
-  },
-  {
-    id: "warehouse",
-    title: "农机仓库",
-    subtitle: "设备库 · 分区导览 · 批量导入",
-    to: PRODUCT_ROUTES.warehouse,
-    image: "/img/banner2.jpg",
-  },
-  {
-    id: "sbpk-map",
-    title: "赛博地图",
-    subtitle: "精品 Demo · 城市可视化",
-    to: "/sbpk-map",
-    image: "/img/banner1.jpg",
-  },
-  {
-    id: "maxwell-car",
-    title: "汽车展厅",
-    subtitle: "精品 Demo · 氛围与后期",
-    to: "/maxwell-car",
-    image: "/img/banner1.jpg",
-  },
-];
 
 function Home() {
   const navigate = useNavigate();
@@ -84,17 +45,17 @@ function Home() {
             <button
               type="button"
               className="home-cta-primary"
-              onClick={() => goRouter(PRODUCT_ROUTES.workspace)}
+              onClick={() => goRouter(PRODUCT_ROUTES.showroom)}
             >
-              <span>进入统一工作区</span>
-              <small>场景 / 资产 / 工作台 / 诊断</small>
+              <span>进入收获机展厅</span>
+              <small>主视觉 · 镜头 · 部件讲解</small>
             </button>
             <button
               type="button"
               className="home-cta-secondary"
-              onClick={() => goRouter(PRODUCT_ROUTES.showroom)}
+              onClick={() => goRouter(PRODUCT_ROUTES.workspace)}
             >
-              直接看主推展厅
+              进入统一工作区
             </button>
             {resumeSession && (
               <button
@@ -110,71 +71,6 @@ function Home() {
           </div>
         </div>
 
-        <section className="home-workflow-section" aria-label="推荐工作流">
-          <div className="home-entry-heading">
-            <span className="home-section-kicker">RECOMMENDED WORKFLOW</span>
-            <h2>不知道从哪里开始？按这条路径进入</h2>
-            <p>每一步都能回到统一工作区，场景、资产和工作台不会再互相“迷路”。</p>
-          </div>
-          <div className="home-workflow-grid">
-            {WORKFLOW_STEPS.map((step) => (
-              <button
-                type="button"
-                key={step.id}
-                className="home-workflow-card"
-                onClick={() => goRouter(step.to)}
-              >
-                <span>{step.index}</span>
-                <strong>{step.label}</strong>
-                <small>{step.detail}</small>
-                <em>进入 →</em>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="home-entry-section" aria-label="展厅入口">
-          <div className="home-entry-heading">
-            <span className="home-section-kicker">SHOWROOM ENTRIES</span>
-            <h2>展厅与工作入口</h2>
-          </div>
-          <div className="project-list">
-            {SHOWROOM_ENTRIES.map((entry) => (
-              <div
-                key={entry.id}
-                className={`project-list-item ${entry.featured ? "is-featured" : ""}`}
-              >
-                <div
-                  className="image-container"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => goRouter(entry.to)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      goRouter(entry.to);
-                    }
-                  }}
-                >
-                  <img className="pre-img" src={entry.image} alt="" aria-hidden="true" />
-                  <div className="mask">
-                    <span>{entry.featured ? "进入展厅" : "打开"}</span>
-                  </div>
-                  {entry.featured && <em className="project-featured-badge">主推</em>}
-                </div>
-                <p className="project-item-name">{entry.title}</p>
-                <p className="project-item-time">{entry.subtitle}</p>
-                <button
-                  type="button"
-                  className="project-item-action"
-                  onClick={() => goRouter(entry.to)}
-                >
-                  {entry.featured ? "进入展厅 →" : "打开 →"}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
         <div className="footer" />
       </div>
     </>

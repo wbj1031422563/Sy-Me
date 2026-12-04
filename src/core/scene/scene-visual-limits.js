@@ -18,6 +18,16 @@ export const VISUAL_LIMITS = Object.freeze({
     // 轨道俯仰软上限（度）：90=地平线，>90 允许轻微仰视
     maxPolarAngleDeg: { min: 60, max: 120, default: 97 },
   },
+  controls: {
+    minDistance: { min: 0.25, max: 250, default: 1.5 },
+    maxDistance: { min: 1, max: 250, default: 80 },
+    minPolarAngle: { min: 0, max: Math.PI, default: 0.12 },
+    maxPolarAngle: { min: 0.2, max: Math.PI, default: (97 * Math.PI) / 180 },
+    rotateSpeed: { min: 0.1, max: 3, default: 0.7 },
+    zoomSpeed: { min: 0.1, max: 3, default: 0.8 },
+    panSpeed: { min: 0.1, max: 3, default: 0.8 },
+    dampingFactor: { min: 0.01, max: 0.3, default: 0.08 },
+  },
   lightIntensity: { min: 0, max: 40 },
   ambientIntensity: { min: 0, max: 2 },
   exposure: { min: 0.2, max: 3 },
@@ -89,6 +99,82 @@ export function clampCameraConfig(camera = {}) {
     fov,
     near,
     far,
+  };
+}
+
+/**
+ * 将轨道控制器参数集中收敛，避免不同场景把相机拉到过近、过远或地下。
+ * 角度同时保留弧度字段，便于直接传给 drei OrbitControls。
+ */
+export function clampControlsConfig(controls = {}) {
+  const minDistance = clampNumber(
+    controls.minDistance,
+    VISUAL_LIMITS.controls.minDistance.min,
+    VISUAL_LIMITS.controls.minDistance.max,
+    VISUAL_LIMITS.controls.minDistance.default
+  );
+  const maxDistance = clampNumber(
+    controls.maxDistance,
+    Math.max(VISUAL_LIMITS.controls.maxDistance.min, minDistance + 0.1),
+    VISUAL_LIMITS.controls.maxDistance.max,
+    Math.max(VISUAL_LIMITS.controls.maxDistance.default, minDistance + 0.1)
+  );
+  const maxPolarAngleDeg = clampNumber(
+    controls.maxPolarAngleDeg,
+    VISUAL_LIMITS.camera.maxPolarAngleDeg.min,
+    VISUAL_LIMITS.camera.maxPolarAngleDeg.max,
+    VISUAL_LIMITS.camera.maxPolarAngleDeg.default
+  );
+  const minPolarAngle = clampNumber(
+    controls.minPolarAngle,
+    VISUAL_LIMITS.controls.minPolarAngle.min,
+    VISUAL_LIMITS.controls.minPolarAngle.max,
+    VISUAL_LIMITS.controls.minPolarAngle.default
+  );
+  const maxPolarAngle = clampNumber(
+    controls.maxPolarAngle,
+    Math.max(VISUAL_LIMITS.controls.maxPolarAngle.min, minPolarAngle + 0.05),
+    VISUAL_LIMITS.controls.maxPolarAngle.max,
+    (maxPolarAngleDeg * Math.PI) / 180
+  );
+
+  return {
+    ...controls,
+    autoRotate: controls.autoRotate ?? false,
+    enablePan: controls.enablePan !== false,
+    enableRotate: controls.enableRotate !== false,
+    enableZoom: controls.enableZoom !== false,
+    enableDamping: controls.enableDamping !== false,
+    screenSpacePanning: controls.screenSpacePanning !== false,
+    minDistance,
+    maxDistance,
+    minPolarAngle,
+    maxPolarAngle,
+    maxPolarAngleDeg,
+    dampingFactor: clampNumber(
+      controls.dampingFactor,
+      VISUAL_LIMITS.controls.dampingFactor.min,
+      VISUAL_LIMITS.controls.dampingFactor.max,
+      VISUAL_LIMITS.controls.dampingFactor.default
+    ),
+    rotateSpeed: clampNumber(
+      controls.rotateSpeed,
+      VISUAL_LIMITS.controls.rotateSpeed.min,
+      VISUAL_LIMITS.controls.rotateSpeed.max,
+      VISUAL_LIMITS.controls.rotateSpeed.default
+    ),
+    zoomSpeed: clampNumber(
+      controls.zoomSpeed,
+      VISUAL_LIMITS.controls.zoomSpeed.min,
+      VISUAL_LIMITS.controls.zoomSpeed.max,
+      VISUAL_LIMITS.controls.zoomSpeed.default
+    ),
+    panSpeed: clampNumber(
+      controls.panSpeed,
+      VISUAL_LIMITS.controls.panSpeed.min,
+      VISUAL_LIMITS.controls.panSpeed.max,
+      VISUAL_LIMITS.controls.panSpeed.default
+    ),
   };
 }
 

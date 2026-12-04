@@ -50,6 +50,7 @@ import { downloadShowcasePack } from "../../features/asset-workbench/showcase-pa
 import { buildShowroomGuide } from "../../features/showroom-props/showroom-guide.js";
 import { resolveShowroomPart } from "../../features/showroom-props/showroom-parts.js";
 import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
+import { PRODUCT_ROUTES } from "../../navigation/product-navigation.js";
 import ShowroomGuide from "./ShowroomGuide.jsx";
 import ShowroomPartPanel from "./ShowroomPartPanel.jsx";
 import "./harvester-page.less";
@@ -173,6 +174,12 @@ function createGenericShowcaseScene(options) {
   return {
     ...scene,
     defaultVariant: "original",
+    camera: {
+      ...scene.camera,
+      // 本地 / 示例模型尺寸不固定，首次完成加载后交给 Viewer 自动收入镜头。
+      // 后续仍由用户选择镜头或手动拖拽，不重复抢控制权。
+      autoFrameOnLoad: true,
+    },
     shots: scene.shots.filter(({ id }) => overviewShots.includes(id)),
     hotspots: [],
   };
@@ -297,9 +304,7 @@ function ShowcaseLanding({ inputRef, status, message, onChoose, onFileChange, on
       )}
       {message && <div className="harvester-showcase-error" role="alert">{message}</div>}
       <div className="harvester-showcase-landing-links">
-        <Link to="/">返回门户</Link>
-        <Link to="/studio">统一工作区</Link>
-        <Link to="/tools/asset-workbench">编辑入口 · 资产工作台</Link>
+        <Link to={PRODUCT_ROUTES.portal}>返回门户</Link>
       </div>
       <small>支持单模型与多模型多选（按原坐标自动装配）；文件只在当前浏览器会话中使用，不会上传。</small>
     </main>
@@ -431,15 +436,12 @@ function ShowroomChrome({
 
       <aside className={`harvester-showroom-side${sideOpen ? " is-open" : ""}`}>
         <ShowroomPartPanel part={selectedPart} onFocus={onPartFocus} onClose={onPartClose} />
+        <div className="harvester-showroom-control-label">常用操作</div>
         <div className="harvester-showroom-panel harvester-showroom-panel-actions">
           <div className="harvester-showroom-panel-body harvester-showroom-quick-actions">
             <button type="button" className={twinMode ? "is-active" : ""} onClick={() => onTwinMode(!twinMode)}>
               {twinMode ? "退出主体状态" : "主体状态"}
             </button>
-            <Link to="/tools/asset-workbench">编辑</Link>
-            <Link to="/studio">工作区</Link>
-            <Link to="/studio/scenes">场景库</Link>
-            <Link to="/">门户</Link>
             <button type="button" className="harvester-showroom-fit" onClick={onFitModels} disabled={!loadStatus?.loaded}>
               适配模型
             </button>
@@ -488,6 +490,7 @@ function ShowroomChrome({
             </div>
           </details>
         )}
+        <div className="harvester-showroom-control-label">展厅外观</div>
         <details className="harvester-showroom-panel">
           <summary>展厅皮肤</summary>
           <div className="harvester-showroom-panel-body">
@@ -628,6 +631,8 @@ function ShowroomChrome({
           </div>
         </details>
         {partsAvailable && (
+          <>
+            <div className="harvester-showroom-control-label">性能与显示</div>
           <details className="harvester-showroom-panel">
             <summary>性能档</summary>
             <div className="harvester-showroom-panel-body">
@@ -666,6 +671,7 @@ function ShowroomChrome({
               ))}
             </div>
           </details>
+          </>
         )}
         <div className="harvester-showroom-side-tools">
           <button type="button" onClick={() => inputRef.current?.click()}>替换模型</button>
@@ -692,6 +698,7 @@ export default function HarvesterPage() {
   const inputRef = useRef(null);
   const localUrlsRef = useRef([]);
   const localFilesRef = useRef([]);
+  const localLoadRequestRef = useRef(0);
   const runtimeRef = useRef(null);
   const sceneApiRef = useRef(null);
   const { themeId, setThemeId } = usePageTheme();
@@ -780,6 +787,7 @@ export default function HarvesterPage() {
     })();
 
     return () => {
+      localLoadRequestRef.current += 1;
       active = false;
       localUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       localUrlsRef.current = [];
@@ -788,6 +796,7 @@ export default function HarvesterPage() {
   }, []);
 
   const clearLocalSelection = () => {
+    localLoadRequestRef.current += 1;
     localUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     localUrlsRef.current = [];
     localFilesRef.current = [];
@@ -910,9 +919,12 @@ export default function HarvesterPage() {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
     if (!files.length) return;
+    const requestId = localLoadRequestRef.current + 1;
+    localLoadRequestRef.current = requestId;
     setAssetStatus("loading");
     setMessage(`正在检查 ${files.length} 个模型…`);
     const inspected = await Promise.all(files.map(async (file) => ({ file, report: await inspectAssetFile(file) })));
+    if (requestId !== localLoadRequestRef.current) return;
     const supported = inspected.filter(({ report }) => report.previewSupported);
     const skipped = inspected.length - supported.length;
     if (!supported.length) {
@@ -963,6 +975,17 @@ export default function HarvesterPage() {
     setAssetStatus("ready");
     setMessage("已打开示例展台，可继续替换为本地模型。");
   };
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      setSideOpen(false);
+      setRailOpen(false);
+      setSelectedPartId(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const applyPreset = (preset) => {
     setScene((previous) => (previous ? applyVisualPreset(previous, preset) : previous));
@@ -1075,6 +1098,19 @@ export default function HarvesterPage() {
           setAlignLabel(label);
         }}
       />
+      {(!loadStatus || loadStatus.pending > 0) && (
+        <div className="harvester-showroom-loading" role="status" aria-live="polite">
+          <span className="harvester-showroom-loading-spinner" aria-hidden="true" />
+          <span>
+            <strong>{loadStatus?.loaded ? "正在补齐模型" : "正在准备模型"}</strong>
+            <small>
+              {loadStatus?.total
+                ? `${loadStatus.loaded}/${loadStatus.total} 个模型已就绪`
+                : "正在初始化浏览器渲染器…"}
+            </small>
+          </span>
+        </div>
+      )}
       <ShowroomChrome
         inputRef={inputRef}
         assetLabel={assetLabel}
