@@ -51,6 +51,11 @@ import { buildShowroomGuide } from "../../features/showroom-props/showroom-guide
 import { resolveShowroomPart } from "../../features/showroom-props/showroom-parts.js";
 import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
 import { PRODUCT_ROUTES } from "../../navigation/product-navigation.js";
+import {
+  clearShowroomPreferences,
+  readShowroomPreferences,
+  writeShowroomPreferences,
+} from "../../navigation/showroom-preferences.js";
 import ShowroomGuide from "./ShowroomGuide.jsx";
 import ShowroomPartPanel from "./ShowroomPartPanel.jsx";
 import "./harvester-page.less";
@@ -383,6 +388,8 @@ function ShowroomChrome({
   onVariant,
   onTwinMode,
   onResetView,
+  hasSavedShowroomPreferences,
+  onClearShowroomPreferences,
   onExportPack,
   onFitModels,
   selectedPart,
@@ -462,8 +469,21 @@ function ShowroomChrome({
               </div>
             )}
             {performance && (
+              <div className="harvester-showroom-runtime-detail" aria-label="渲染资源统计">
+                <span>Draw 峰值<b>{formatMetric(performance.callsPeak)}</b></span>
+                <span>三角面峰值<b>{formatMetric(performance.trianglesPeak)}</b></span>
+                <span>纹理<b>{formatMetric(performance.textures)}</b></span>
+                <span>几何体<b>{formatMetric(performance.geometries)}</b></span>
+              </div>
+            )}
+            {performance && (
               <small className="harvester-showroom-performance" role="status">
-                {formatQualityTier(performance.qualityTier)} · 由浏览器 WebGL 渲染
+                {formatQualityTier(performance.qualityTier)} · {performance.renderInfo?.hardwareLabel || "WebGL 渲染"}
+              </small>
+            )}
+            {performance?.renderInfo?.renderer && (
+              <small className="harvester-showroom-renderer" title={performance.renderInfo.renderer}>
+                {performance.renderInfo.context || "WebGL"} · {performance.renderInfo.renderer}
               </small>
             )}
             {alignLabel && (
@@ -681,6 +701,11 @@ function ShowroomChrome({
           <button type="button" onClick={() => inputRef.current?.click()}>替换模型</button>
           <button type="button" onClick={onDemo}>示例资产</button>
           <button type="button" onClick={onExportPack}>导出演示包</button>
+          {hasSavedShowroomPreferences && (
+            <button type="button" className="is-subtle" onClick={onClearShowroomPreferences}>
+              清除展厅记忆
+            </button>
+          )}
         </div>
         {message && <small className="harvester-showroom-status" role="status">{message}</small>}
       </aside>
@@ -705,12 +730,21 @@ export default function HarvesterPage() {
   const localLoadRequestRef = useRef(0);
   const runtimeRef = useRef(null);
   const sceneApiRef = useRef(null);
+  const [savedShowroomPreferences, setSavedShowroomPreferences] = useState(() => readShowroomPreferences());
+  const initialShowroomPreferencesRef = useRef(null);
+  if (!initialShowroomPreferencesRef.current) {
+    initialShowroomPreferencesRef.current = savedShowroomPreferences;
+  }
   const { themeId, setThemeId } = usePageTheme();
   const [assetStatus, setAssetStatus] = useState("checking");
   const [scene, setScene] = useState(null);
   const [assetLabel, setAssetLabel] = useState("工作区模型");
   const [message, setMessage] = useState("");
-  const [activePresetId, setActivePresetId] = useState("custom");
+  const [activePresetId, setActivePresetId] = useState(() => (
+    VISUAL_PRESETS.some((preset) => preset.id === savedShowroomPreferences.visualPreset)
+      ? savedShowroomPreferences.visualPreset
+      : "custom"
+  ));
   const [twinMode, setTwinMode] = useState(false);
   const [partsAvailable, setPartsAvailable] = useState(false);
   const [partsWebAvailable, setPartsWebAvailable] = useState(false);
@@ -736,8 +770,19 @@ export default function HarvesterPage() {
   const captureSceneApi = useCallback((api) => {
     sceneApiRef.current = api;
   }, []);
-  const showroomSkin = scene?.showroomSkin || PRODUCT_STUDIO_SKIN;
+  const preferredShowroomSkin = savedShowroomPreferences.showroomSkin || PRODUCT_STUDIO_SKIN;
+  const initialPreferredShowroomSkin = initialShowroomPreferencesRef.current.showroomSkin || PRODUCT_STUDIO_SKIN;
+  const initialPreferredStageSurface = initialShowroomPreferencesRef.current.stageSurface;
+  const initialPreferredVisualPreset = initialShowroomPreferencesRef.current.visualPreset;
+  const initialPreferredShotId = initialShowroomPreferencesRef.current.shotId;
+  const showroomSkin = scene?.showroomSkin || preferredShowroomSkin;
   const stageSurface = scene?.stageSurface;
+  const hasSavedShowroomPreferences = Boolean(
+    savedShowroomPreferences.showroomSkin
+      || savedShowroomPreferences.stageSurface
+      || savedShowroomPreferences.visualPreset
+      || savedShowroomPreferences.shotId
+  );
 
   useEffect(() => {
     if (themeId === "forest") setThemeId("amber");
@@ -776,8 +821,30 @@ export default function HarvesterPage() {
       const mode = hasParts ? DEFAULT_ASSEMBLY_MODE : "header";
       setAssemblyMode(mode);
       setVisibilityPreset("all");
+      const workspaceScene = buildWorkspaceScene(
+        mode,
+        hasParts,
+        initialPreferredShowroomSkin,
+        hasPartsWeb,
+        hasPartsL2
+      );
+      const restoredVisualPreset = VISUAL_PRESETS.find((preset) => preset.id === initialPreferredVisualPreset);
+      const themedWorkspaceScene = restoredVisualPreset
+        ? applyVisualPreset(workspaceScene, restoredVisualPreset)
+        : workspaceScene;
+      const restoredWorkspaceScene = initialPreferredStageSurface
+        && initialPreferredStageSurface !== "custom"
+        ? applyStageSurface(themedWorkspaceScene, initialPreferredStageSurface)
+        : themedWorkspaceScene;
+      const restoredShotScene = initialPreferredShotId
+        && restoredWorkspaceScene.shots?.some((shot) => shot.id === initialPreferredShotId)
+        ? {
+          ...restoredWorkspaceScene,
+          camera: { ...restoredWorkspaceScene.camera, defaultShot: initialPreferredShotId },
+        }
+        : restoredWorkspaceScene;
       setScene(applyHarvesterVisibilityPreset(
-        buildWorkspaceScene(mode, hasParts, PRODUCT_STUDIO_SKIN, hasPartsWeb, hasPartsL2),
+        restoredShotScene,
         "all"
       ));
       setAssetLabel(describeAssemblyMode(mode, hasParts));
@@ -797,7 +864,20 @@ export default function HarvesterPage() {
       localUrlsRef.current = [];
       localFilesRef.current = [];
     };
-  }, []);
+  }, [initialPreferredShowroomSkin, initialPreferredStageSurface, initialPreferredVisualPreset, initialPreferredShotId]);
+
+  const syncShowroomPreferences = (patch) => {
+    writeShowroomPreferences(patch);
+    setSavedShowroomPreferences(readShowroomPreferences());
+  };
+
+  const clearRememberedVisualPreset = () => {
+    syncShowroomPreferences({ visualPreset: null });
+  };
+
+  const clearRememberedShot = () => {
+    syncShowroomPreferences({ shotId: null });
+  };
 
   const clearLocalSelection = () => {
     localLoadRequestRef.current += 1;
@@ -825,24 +905,32 @@ export default function HarvesterPage() {
     setAssetLabel(describeAssemblyMode(mode, partsAvailable));
     setTwinMode(false);
     setActivePresetId("custom");
+    clearRememberedVisualPreset();
+    clearRememberedShot();
     const meta = HARVESTER_ASSEMBLY_MODES[mode];
     setMessage(meta ? `已切换为「${meta.label}」：${meta.description}` : "已切换装配模式。");
   };
 
   const applyShowroomSkinChoice = (skinId) => {
+    const skin = SHOWROOM_SKINS.find((item) => item.id === skinId) || SHOWROOM_SKINS[0];
     setScene((previous) => {
       if (!previous) return previous;
-      return applyShowroomSkin({ ...previous, visualPreset: undefined }, skinId, {
+      return applyShowroomSkin({ ...previous, visualPreset: undefined }, skin.id, {
         groundY: previous.ground?.y,
       });
     });
+    syncShowroomPreferences({
+      showroomSkin: skin.id,
+      stageSurface: skin.stageSurface || null,
+      visualPreset: null,
+    });
     setActivePresetId("custom");
-    const skin = SHOWROOM_SKINS.find((item) => item.id === skinId);
-    setMessage(skin ? `已应用展厅皮肤「${skin.label}」：${skin.description}` : "已更新展厅皮肤。");
+    setMessage(`已应用展厅皮肤「${skin.label}」：${skin.description}`);
   };
 
   const applyStageSurfaceChoice = (presetId) => {
     setScene((previous) => (previous ? applyStageSurface(previous, presetId) : previous));
+    syncShowroomPreferences({ stageSurface: presetId, visualPreset: null });
     setActivePresetId("custom");
     const preset = STAGE_SURFACE_PRESETS.find((item) => item.id === presetId);
     setMessage(preset ? `已切换背景基面「${preset.label}」：${preset.description}` : "已更新背景基面。");
@@ -850,6 +938,7 @@ export default function HarvesterPage() {
 
   const applyCustomStageSurfaceChoice = (patch) => {
     setScene((previous) => (previous ? applyCustomStageSurface(previous, patch) : previous));
+    syncShowroomPreferences({ stageSurface: null, visualPreset: null });
     setActivePresetId("custom");
     setMessage("已自定义背景 / 地面 / 地台颜色。");
   };
@@ -872,9 +961,23 @@ export default function HarvesterPage() {
     if (!scene) return;
     const pack = downloadShowcasePack(scene, {
       title: scene.title || "收获机展厅演示包",
-      note: `skin=${showroomSkin}; stage=${stageSurface}; visibility=${visibilityPreset}; assembly=${assemblyMode}`,
+      note: `skin=${showroomSkin}; stage=${stageSurface}; preset=${activePresetId}; shot=${runtimeSnapshot.shotId || scene.camera?.defaultShot}; visibility=${visibilityPreset}; assembly=${assemblyMode}`,
     });
     setMessage(`已下载演示包「${pack.title}」（含场景 JSON 与元信息）。`);
+  };
+
+  const clearAppearancePreferences = () => {
+    clearShowroomPreferences();
+    setSavedShowroomPreferences({});
+    setScene((previous) => {
+      if (!previous) return previous;
+      const productStudioScene = applyShowroomSkin({ ...previous, visualPreset: undefined }, PRODUCT_STUDIO_SKIN, {
+        groundY: previous.ground?.y,
+      });
+      return applyStageSurface(productStudioScene, "soft-grey");
+    });
+    setActivePresetId("custom");
+    setMessage("已清除外观记忆，恢复产品影棚默认。");
   };
 
   const applyLocalLayout = (layout) => {
@@ -925,6 +1028,7 @@ export default function HarvesterPage() {
       ? defaultShotId
       : guide.playableIds[0];
     if (!shotId) return;
+    syncShowroomPreferences({ shotId });
     runtimeRef.current?.dispatch({ type: "autoplay/set", payload: { value: false } });
     runtimeRef.current?.dispatch({ type: "shot/set", payload: { id: shotId } });
     setSelectedPartId(null);
@@ -960,6 +1064,8 @@ export default function HarvesterPage() {
     setLoadStatus(null);
     setScene(applyShowroomSkin(createLocalShowcaseScene(localFiles, urls, { layout }), showroomSkin));
     setActivePresetId("custom");
+    clearRememberedVisualPreset();
+    clearRememberedShot();
     setAssetLabel(
       localFiles.length > 1
         ? `${localFiles.length} 个本地模型 · 按原坐标装配`
@@ -987,6 +1093,8 @@ export default function HarvesterPage() {
     }), showroomSkin));
     setAssetLabel("示例汽车 · 工作区资产");
     setActivePresetId("custom");
+    clearRememberedVisualPreset();
+    clearRememberedShot();
     setTwinMode(false);
     setAssetStatus("ready");
     setMessage("已打开示例展台，可继续替换为本地模型。");
@@ -1005,6 +1113,7 @@ export default function HarvesterPage() {
 
   const applyPreset = (preset) => {
     setScene((previous) => (previous ? applyVisualPreset(previous, preset) : previous));
+    syncShowroomPreferences({ visualPreset: preset.id, shotId: preset.shot });
     setActivePresetId(preset.id);
     setMessage(`已应用“${preset.label}”：${preset.description}`);
   };
@@ -1032,6 +1141,7 @@ export default function HarvesterPage() {
 
   const setShot = (shotId) => {
     if (!guide.playableIds.includes(shotId)) return;
+    syncShowroomPreferences({ shotId });
     runtimeRef.current?.dispatch({ type: "autoplay/set", payload: { value: false } });
     runtimeRef.current?.dispatch({ type: "shot/set", payload: { id: shotId } });
   };
@@ -1169,6 +1279,8 @@ export default function HarvesterPage() {
         onVariant={setVariant}
         onTwinMode={setTwinMode}
         onResetView={resetShowroomView}
+        hasSavedShowroomPreferences={hasSavedShowroomPreferences}
+        onClearShowroomPreferences={clearAppearancePreferences}
         onFitModels={() => sceneApiRef.current?.focusAllModels()}
         selectedPart={selectedPart}
         onPartFocus={(part) => {

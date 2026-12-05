@@ -1663,6 +1663,7 @@ export default function SceneViewer({
       ...stats,
       qualityTier,
       adaptiveQuality,
+      renderInfo,
     };
     setPerformanceStats(enrichedStats);
     onPerformance?.(enrichedStats);
@@ -1671,7 +1672,7 @@ export default function SceneViewer({
     const result = nextQualityTier(qualityTier, stats, qualityCountersRef.current);
     qualityCountersRef.current = result.counters;
     if (result.tier !== qualityTier) setQualityTier(result.tier);
-  }, [activeGroupsSettled, adaptiveQuality, onPerformance, progressiveLoading, progressiveRootCount, progressiveRootTotal, qualityTier]);
+  }, [activeGroupsSettled, adaptiveQuality, onPerformance, progressiveLoading, progressiveRootCount, progressiveRootTotal, qualityTier, renderInfo]);
 
   const toggleAdaptiveQuality = useCallback(() => {
     setAdaptiveQuality((enabled) => {

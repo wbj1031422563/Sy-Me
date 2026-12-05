@@ -18,6 +18,9 @@ export function buildShowcasePack(scene, {
     note,
     meta: {
       showroomSkin: exported.showroomSkin || null,
+      stageSurface: exported.stageSurface || null,
+      visualPreset: exported.visualPreset || null,
+      defaultShot: exported.camera?.defaultShot || null,
       visibilityPreset: exported.visibilityPreset || null,
       assemblyMode: exported.assemblyMode || null,
       modelCount: Array.isArray(exported.models) ? exported.models.length : 0,

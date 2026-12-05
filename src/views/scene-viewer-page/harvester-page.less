@@ -614,6 +614,45 @@
   }
 }
 
+.harvester-showroom-runtime-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, var(--page-border) 65%, transparent);
+
+  span {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+    color: var(--page-muted);
+    font-size: 9px;
+  }
+
+  b {
+    overflow: hidden;
+    color: var(--page-text);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.harvester-showroom-renderer {
+  display: block;
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--page-muted);
+  font-size: 9px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .harvester-showroom-load-progress {
   display: block;
   width: 100%;
