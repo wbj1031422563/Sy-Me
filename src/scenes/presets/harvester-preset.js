@@ -773,21 +773,22 @@ export function createHarvesterAssemblyScene({
     },
     shots: [
       ...assemblyShots.filter(({ id }) => id !== "header-close" || parts.some((part) => part.id === "part-001-header")),
-      // 仓库实景机位：站在西门大门内侧拍收获机，机位略低、贴近实景
+      // 仓库实景机位：站在仓库内部宽敞处拍收获机（内部 x -11..47、z -57..14，
+      // 机位远离四面墙，避免初始视角贴墙/穿墙）
       ...(warehouseBackdrop
         ? [
           {
             id: "warehouse-hero",
             label: "仓库主视觉",
-            position: [-9, 3.2, 11],
+            position: [17, 4.8, -16],
             target: [2.2, 1.4, -0.4],
             durationMs: 1600,
           },
           {
             id: "warehouse-wide",
             label: "仓库全景",
-            position: [-9, 6, 22],
-            target: [8, 1.5, -15],
+            position: [34, 7.5, -30],
+            target: [0, 1.5, -10],
             durationMs: 1800,
           },
         ]
