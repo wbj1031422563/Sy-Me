@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { collectClipDrivenNodes } from "./part-clip-motions";
 
 /**
  * 分件内部节点动作注册表。
@@ -41,7 +42,8 @@ export const PART_MOTION_DEFS = [
     axis: "z",
     rate: 2.4,
     states: ["harvesting"],
-    // 轴管已含在 reel 的 K 帧轨道（中轴管旋转z动作）里，此处仅程序化兜底
+    // 轴管已含在 reel 的 K 帧轨道（中轴管旋转z动作）里：K 帧绑定建立后，
+    // 该节点会进入 clip 接管清单，程序化层自动让位（见 tickPartMotions 开头）
   },
   {
     id: "feeder-auger",
@@ -49,7 +51,9 @@ export const PART_MOTION_DEFS = [
     modelId: "part-001-header",
     match: ["喂入搅龙焊合旋转z"],
     kind: "spin",
-    axis: "z",
+    // 节点名带"旋转z"是建模者对铰接轴的标注习惯，但该节点几何长轴实测为
+    // 本地 Y（子树 bbox：Y 935 vs X/Z 66）——绕 z 会整根在 XY 平面翻滚
+    axis: "y",
     rate: 3.2,
     states: ["harvesting"],
   },
@@ -239,6 +243,7 @@ export function tickPartMotions(
       if (!active) continue;
       const rotation = delta * def.rate * Math.max(spinRate, 0.2);
       for (const { node } of entries) {
+        if (isClipDriven(node, tickPartMotions.clipBindings)) continue;
         node.rotation[def.axis] += rotation;
       }
       continue;
@@ -295,6 +300,7 @@ export function tickPartMotions(
       continue;
     }
     for (const { node, baseQuaternion } of entries) {
+      if (isClipDriven(node, tickPartMotions.clipBindings)) continue;
       node.quaternion.copy(baseQuaternion)
         .multiply(new THREE.Quaternion().setFromAxisAngle(AXIS[def.axis], angle));
     }
@@ -313,6 +319,31 @@ const AXIS = {
   z: new THREE.Vector3(0, 0, 1),
 };
 
+/**
+ * 该节点是否已被 K 帧接管（自身或任一祖先在 clip 驱动清单里）。
+ * K 帧 clip 写祖先节点时子件姿态由父联动决定，程序化动作叠加只会破坏
+ * K 帧姿态（典型：中轴管 vs 其子件幅盘/弹齿管）。
+ */
+function isClipDriven(node, bindings) {
+  if (!bindings || bindings.size === 0) return false;
+  const driven = clipDrivenCache(bindings);
+  for (let n = node; n; n = n.parent) {
+    if (driven.has(n)) return true;
+  }
+  return false;
+}
+
+let _drivenCache = null;
+function clipDrivenCache(bindings) {
+  if (!_drivenCache || _drivenCache.bindings !== bindings) {
+    _drivenCache = {
+      bindings,
+      nodes: collectClipDrivenNodes(bindings),
+    };
+  }
+  return _drivenCache.nodes;
+}
+
 export function resetPartMotionState() {
   tickPartMotions._hinge = {};
   tickPartMotions._pivots = {};
@@ -321,4 +352,5 @@ export function resetPartMotionState() {
 /** 注入 K 帧绑定表（HarvesterAnimationDriver 建立后传入，供程序化层避让） */
 export function setClipMotionBindings(bindings) {
   tickPartMotions.clipBindings = bindings || null;
+  _drivenCache = null;
 }

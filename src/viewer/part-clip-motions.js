@@ -74,6 +74,32 @@ export function bindClipMotions(byDefId, modelClips) {
   return bindings;
 }
 
+/**
+ * 汇总全部绑定实际驱动的目标节点。
+ * K 帧 clip 直接写节点的 quaternion/rotation，若程序化层（parts-motion）
+ * 同时按注册表 match 收集到同一节点并叠加旋转，两者每帧抢写会产生抖动
+ * 和错误轴心。程序化层用这份清单让位。
+ * 节点清单来自 clip 轨道名解析（track.name = "节点名.quaternion" 等），
+ * 只含 K 帧真正写入的节点；其子件随父联动，程序化动作碰子件时同样会
+ * 破坏 K 帧姿态，因此对 spin 类注册项额外排除"祖先被接管"的节点。
+ * @returns {Set<THREE.Object3D>}
+ */
+export function collectClipDrivenNodes(bindings) {
+  const driven = new Set();
+  if (!bindings) return driven;
+  for (const { mixer, actions } of bindings.values()) {
+    for (const action of actions) {
+      const root = mixer.getRoot();
+      for (const track of action.getClip().tracks) {
+        const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+        const node = THREE.PropertyBinding.findNode(root, parsed.nodeName);
+        if (node) driven.add(node);
+      }
+    }
+  }
+  return driven;
+}
+
 /** 按 def.clip 名（数组 = 任一别名）匹配全部 clip，保持原顺序去重 */
 function findClips(animations, names) {
   const list = Array.isArray(names) ? names : [names];
