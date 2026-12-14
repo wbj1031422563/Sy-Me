@@ -316,7 +316,10 @@ export function tickPartMotions(
     }
     if (def.kind === "lift") {
       // 分件整体升降：headerHeight 35（收割贴地）→ 70（行驶抬起）插值，
-      // 阻尼过渡避免状态切换瞬跳。match 收割机分件根节点，直接写 Y 平移
+      // 阻尼过渡避免状态切换瞬跳。match 收割机分件根节点。
+      // 行程方向是世界 +Y：GLB 根节点可能带 X 90° 旋转（如过桥 root），
+      // 本地 Y 指向世界 Z——须把世界 Y 变换到节点本地空间再写 position，
+      // 否则位移被推到水平方向（0.01 缩放下 ≈ 4mm，等于没动）。
       const target = resolveMotionTarget(def, machineState, telemetry, manualToggles);
       const stateKey = `lift:${defId}`;
       const previous = tickPartMotions._hinge?.[stateKey] ?? 0;
@@ -324,7 +327,14 @@ export function tickPartMotions(
       tickPartMotions._hinge = { ...tickPartMotions._hinge, [stateKey]: eased };
       const offsetY = def.range * eased;
       for (const { node, basePosition } of entries) {
-        node.position.set(basePosition.x, basePosition.y + offsetY, basePosition.z);
+        if (!isClipDriven(node, tickPartMotions.clipBindings)) {
+          const local = worldUpInLocalSpace(node);
+          node.position.set(
+            basePosition.x + local.x * offsetY,
+            basePosition.y + local.y * offsetY,
+            basePosition.z + local.z * offsetY
+          );
+        }
       }
       continue;
     }
@@ -410,6 +420,17 @@ const AXIS = {
   y: new THREE.Vector3(0, 1, 0),
   z: new THREE.Vector3(0, 0, 1),
 };
+
+/**
+ * 世界 +Y 在节点本地空间的方向（含父链旋转，不含节点自身平移）。
+ * 节点无旋转时返回 (0,1,0)；过桥 GLB 根带 X 90° 时返回世界 Y 的本地等效分量。
+ * 用 quaternion 逆变换而非 matrixWorld 逆，避免除以缩放（过桥根带 0.01 缩放）。
+ */
+function worldUpInLocalSpace(node) {
+  const worldQuat = new THREE.Quaternion();
+  node.getWorldQuaternion(worldQuat);
+  return new THREE.Vector3(0, 1, 0).applyQuaternion(worldQuat.invert());
+}
 
 /**
  * 该节点是否已被 K 帧接管（自身或任一祖先在 clip 驱动清单里）。
