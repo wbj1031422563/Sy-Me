@@ -9,6 +9,8 @@ import * as THREE from "three";
  * - axis: 本地旋转轴；建模者以“旋转z”等命名标注铰接轴，直接驱动本地轴
  * - range: hinge 的开合角度（弧度）；sign 由实测效果调整
  * - states: spin 生效的机器状态
+ * - clip:（可选）K 帧动画片段名（或别名数组）。模型 GLB 内嵌同名 clip 时
+ *   优先播放 K 帧（见 part-clip-motions.js），本条程序化定义自动让位、作为兜底
  *
  * 铰接节点在导出时自带基础 rotation，因此开合用四元数叠加（quaternion 乘法），
  * 不直接覆盖 node.rotation，避免破坏 CAD 姿态。
@@ -223,6 +225,9 @@ export function tickPartMotions(
   for (const [defId, entries] of byDefId) {
     const def = entries[0]?.def;
     if (!def) continue;
+    // K 帧优先：注册项声明了 clip 且已绑定 AnimationAction 时，
+    // 该动作交给 part-clip-motions 驱动，程序化层跳过
+    if (def.clip && tickPartMotions.clipBindings?.has(defId)) continue;
     if (def.kind === "spin") {
       const active = def.states?.includes(machineState);
       if (!active) continue;
@@ -293,6 +298,8 @@ export function tickPartMotions(
 // 模块级 hinge 档位 + pivot 缓存（跨帧阻尼）；模型切换时由调用方 resetPartMotionState 清空
 tickPartMotions._hinge = {};
 tickPartMotions._pivots = {};
+// K 帧绑定表（defId → {mixer, action,...}），由 part-clip-motions 注入
+tickPartMotions.clipBindings = null;
 
 const AXIS = {
   x: new THREE.Vector3(1, 0, 0),
@@ -303,4 +310,9 @@ const AXIS = {
 export function resetPartMotionState() {
   tickPartMotions._hinge = {};
   tickPartMotions._pivots = {};
+}
+
+/** 注入 K 帧绑定表（HarvesterAnimationDriver 建立后传入，供程序化层避让） */
+export function setClipMotionBindings(bindings) {
+  tickPartMotions.clipBindings = bindings || null;
 }

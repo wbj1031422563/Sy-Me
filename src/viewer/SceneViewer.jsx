@@ -88,6 +88,9 @@ if (typeof useGLTF.setMeshoptDecoder === "function") {
 // useGLTF 使用全局缓存。工作台频繁替换本地 blob URL 时，如果不在最后一个
 // 使用者卸载后清理缓存，旧模型的解析结果和贴图引用会长期留在内存中。
 const GLTF_CACHE_REFERENCES = new Map();
+// 分件 K 帧注册表：modelId → { root, animations }（ViewerModel 挂载时登记，
+// part-clip-motions 据此把 GLB 内嵌动画接到部件动作注册表）
+const MODEL_CLIP_REGISTRY = new Map();
 
 /* ---------------- 相机地面碰撞 ---------------- */
 
@@ -235,6 +238,15 @@ function ViewerModel({
   }, [entry.url]);
 
   // 贴图锐化：在倾斜视角下减少糊感（各向异性过滤）
+  useEffect(() => {
+    if (gltf.animations?.length) {
+      MODEL_CLIP_REGISTRY.set(entry.id, { root: scene3, animations: gltf.animations });
+    } else {
+      MODEL_CLIP_REGISTRY.delete(entry.id);
+    }
+    return () => MODEL_CLIP_REGISTRY.delete(entry.id);
+  }, [entry.id, scene3, gltf.animations]);
+
   useEffect(() => {
     if (!textureAnisotropy) return;
     const max = Math.min(Number(gl?.capabilities?.getMaxAnisotropy?.()) || 1, Number(textureAnisotropy) || 1);
@@ -1124,6 +1136,7 @@ function SceneContent({
             machine={machine}
             partMotionNodes={partMotionNodes}
             manualToggles={partMotionToggles}
+            clipRegistry={MODEL_CLIP_REGISTRY}
           />
         </>
       )}

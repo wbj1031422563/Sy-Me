@@ -1,12 +1,23 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { tickPartMotions, resetPartMotionState } from "./parts-motion.js";
+import {
+  tickPartMotions,
+  resetPartMotionState,
+  setClipMotionBindings,
+} from "./parts-motion.js";
+import {
+  bindClipMotions,
+  tickClipMotions,
+  disposeClipMotions,
+} from "./part-clip-motions.js";
 
 /**
  * 收获机动画适配器（支持多模型装配）。
  *
  * 三层驱动：
+ * 0. K 帧绑定（part-clip-motions.js）：注册表声明 clip 字段且模型 GLB 内嵌
+ *    同名动画片段时，走 AnimationMixer 播 K 帧（开合正/倒放），程序化层避让
  * 1. part-motion 注册表（parts-motion.js）：按 GS8239 分件内部节点名驱动
  *    拨禾轮 / 搅龙 / 卸粮筒回转 / 各盖板开合等真实铰接动作
  * 2. ANIM_* 命名约定节点（历史约定，保持兼容）
@@ -37,10 +48,13 @@ export default function HarvesterAnimationDriver({
   modelIds = [],
   partMotionNodes = null,
   manualToggles = {},
+  clipRegistry = null,
 }) {
   const machineRef = useRef(machine);
   const cacheRef = useRef({ signature: "", named: null, fallback: null });
   const togglesRef = useRef(manualToggles);
+  const clipBindingsRef = useRef(null);
+  const clipSignatureRef = useRef("");
 
   useEffect(() => {
     machineRef.current = machine;
@@ -50,11 +64,39 @@ export default function HarvesterAnimationDriver({
     togglesRef.current = manualToggles;
   }, [manualToggles]);
 
+  // K 帧绑定：注册表里声明了 clip 的动作，在模型 animations 就绪后建立
+  useEffect(() => {
+    if (!partMotionNodes || !clipRegistry) return undefined;
+    const signature = [...partMotionNodes.keys()].sort().join("|")
+      + "#" + [...clipRegistry.keys()].sort().join("|");
+    if (signature === clipSignatureRef.current) return undefined;
+    disposeClipMotions(clipBindingsRef.current);
+    const bindings = bindClipMotions(partMotionNodes, clipRegistry);
+    clipBindingsRef.current = bindings.size > 0 ? bindings : null;
+    setClipMotionBindings(clipBindingsRef.current);
+    clipSignatureRef.current = signature;
+    return () => {
+      disposeClipMotions(clipBindingsRef.current);
+      clipBindingsRef.current = null;
+      setClipMotionBindings(null);
+    };
+  }, [partMotionNodes, clipRegistry]);
+
   useFrame((_, delta) => {
     const refs = modelRefs?.current;
     if (!refs) return;
 
-    // —— 1. 分件内部节点动作（真实建模节点）——
+    // —— 0. K 帧动画（注册表 clip 字段命中模型内嵌动画时优先）——
+    if (clipBindingsRef.current?.size > 0 && machineRef.current) {
+      tickClipMotions(clipBindingsRef.current, {
+        delta,
+        machineState: machineRef.current.state,
+        telemetry: machineRef.current.telemetry,
+        manualToggles: togglesRef.current,
+      });
+    }
+
+    // —— 1. 分件内部节点动作（真实建模节点；已绑 K 帧的注册项自动避让）——
     if (partMotionNodes && machineRef.current) {
       tickPartMotions(partMotionNodes, {
         delta,
