@@ -1519,13 +1519,6 @@ export default function SceneViewer({
   const [constrainedRenderer, setConstrainedRenderer] = useState(false);
   // 分件内部节点动作（拨禾轮/搅龙/卸粮筒/各类盖板开合），见 parts-motion.js
   const [partMotionToggles, setPartMotionToggles] = useState({});
-  const partMotionSignature = renderModels.map((model) => model.id).join("|");
-  const partMotionNodes = useMemo(
-    () => collectAllPartMotionNodes(modelRefs.current, renderModels.map((model) => model.id)),
-    // modelRefs.current 在模型挂载后填充；用 modelsInfo 触发重算
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [partMotionSignature, modelsInfo]
-  );
   const partMotionManualDefs = useMemo(
     () => PART_MOTION_DEFS.filter((def) => def.manual),
     []
@@ -1574,6 +1567,15 @@ export default function SceneViewer({
   const renderModels = useMemo(
     () => models.filter((model) => mountedModelIds.has(model.id)),
     [models, mountedModelIds]
+  );
+
+  // 分件内部节点动作缓存：等模型真正挂载（modelRefs 填充）后重算
+  const partMotionSignature = renderModels.map((model) => model.id).join("|");
+  const partMotionNodes = useMemo(
+    () => collectAllPartMotionNodes(modelRefs.current, renderModels.map((model) => model.id)),
+    // modelRefs.current 在模型挂载后填充；用 modelsInfo 触发重算
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [partMotionSignature, modelsInfo]
   );
 
   const activeGroupsSettled = modelGroups.slice(0, progressiveRootCount)
