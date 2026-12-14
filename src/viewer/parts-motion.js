@@ -6,9 +6,10 @@ import { collectClipDrivenNodes } from "./part-clip-motions";
  *
  * 节点名来自 GS8239 分件 GLB 的建模命名（CAD 导出保留），匹配用 includes：
  * - match: 节点名包含即命中（GLB 内部子节点）
- * - kind: spin = 持续旋转（作业联动），hinge = 开合（0..1 档位插值）
+ * - kind: spin = 持续旋转（作业联动），hinge = 开合（0..1 档位插值），
+ *         lift = 分件整体升降（驱动节点 Y 平移；割台/过桥共用行程同步联动）
  * - axis: 本地旋转轴；建模者以“旋转z”等命名标注铰接轴，直接驱动本地轴
- * - range: hinge 的开合角度（弧度）；sign 由实测效果调整
+ * - range: hinge 的开合角度（弧度）/ lift 的总行程（米）；sign 由实测效果调整
  * - states: spin 生效的机器状态
  * - clip:（可选）K 帧动画片段名（或别名数组）。模型 GLB 内嵌同名 clip 时
  *   优先播放 K 帧（见 part-clip-motions.js），本条程序化定义自动让位、作为兜底
@@ -103,15 +104,54 @@ export const PART_MOTION_DEFS = [
 
   // —— 开合（档位插值）——
   {
+    // 割台整体升降：割台挂在过桥前端，油缸顶起过桥带动割台，两者必须
+    // 同步同一行程（否则连接处脱开）。0.4m 按 GS8239 常规收割/运输位差标定。
+    // match 用 GLB 根「000gs」：整分件刚体上升（子树 123/125 节点，唯一在
+    // 外的是无名过桥连接件，随根一起动最稳，绝不产生内部拆件）
+    id: "header-lift",
+    label: "割台升降",
+    modelId: "part-001-header",
+    match: ["000gs"],
+    kind: "lift",
+    range: 0.4,
+    states: ["harvesting", "driving"],
+    drivenBy: "headerHeight",
+  },
+  {
+    // 过桥随动升降：与 header-lift 同 drivenBy 同 range，保证同步不脱开
+    id: "bridge-lift",
+    label: "过桥随动",
+    modelId: "part-002-bridge",
+    match: ["0过桥传动+旋转轴z"],
+    kind: "lift",
+    range: 0.4,
+    states: ["harvesting", "driving"],
+    drivenBy: "headerHeight",
+  },
+  {
+    // 割刀往复：动刀杆（01动刀，长轴沿割幅）收割时高频往复。真实约 8Hz，
+    // 展示取 2Hz 避免视觉频闪；行程 0.05m 沿割幅方向（本地 Y = 长轴）。
+    id: "cutter-bar",
+    label: "割刀",
+    modelId: "part-001-header",
+    match: ["01动刀"],
+    kind: "reciprocate",
+    axis: "y",
+    range: 0.05,
+    frequency: 2,
+    states: ["harvesting"],
+  },
+  {
     id: "header-tilt",
     label: "割台俯仰",
     modelId: "part-001-header",
     match: ["00托架旋转z（~22）"],
     kind: "hinge",
     axis: "z",
-    range: 0.22,
+    range: 0.06,
     states: ["harvesting", "driving"],
-    // 收割贴地(+) / 行驶抬起(-)；用 telemetry.headerHeight（0..100）插值
+    // 收割贴地(+) / 行驶抬起(-)；用 telemetry.headerHeight（0..100）插值。
+    // 升降（header-lift）承担主要幅度后，俯仰只保留小幅姿态调整
     drivenBy: "headerHeight",
   },
   {
@@ -274,6 +314,31 @@ export function tickPartMotions(
       }
       continue;
     }
+    if (def.kind === "lift") {
+      // 分件整体升降：headerHeight 35（收割贴地）→ 70（行驶抬起）插值，
+      // 阻尼过渡避免状态切换瞬跳。match 收割机分件根节点，直接写 Y 平移
+      const target = resolveMotionTarget(def, machineState, telemetry, manualToggles);
+      const stateKey = `lift:${defId}`;
+      const previous = tickPartMotions._hinge?.[stateKey] ?? 0;
+      const eased = THREE.MathUtils.damp(previous, target, 3, delta);
+      tickPartMotions._hinge = { ...tickPartMotions._hinge, [stateKey]: eased };
+      const offsetY = def.range * eased;
+      for (const { node, basePosition } of entries) {
+        node.position.set(basePosition.x, basePosition.y + offsetY, basePosition.z);
+      }
+      continue;
+    }
+    if (def.kind === "reciprocate") {
+      // 往复运动（割刀等）：正弦摆动，收割时持续。相位走全局时钟，
+      // 状态退出再进入时从连续相位继续，不跳变
+      if (!def.states?.includes(machineState)) continue;
+      const phase = (tickPartMotions._clock += delta);
+      const offset = Math.sin(phase * def.frequency * Math.PI * 2) * def.range;
+      for (const { node, basePosition } of entries) {
+        node.position[def.axis] = basePosition[def.axis] + offset;
+      }
+      continue;
+    }
     // hinge：目标档位 → 阻尼插值 → 叠加在初始四元数上
     const target = resolveMotionTarget(def, machineState, telemetry, manualToggles);
     const stateKey = `hinge:${defId}`;
@@ -333,9 +398,10 @@ export function tickPartMotions(
   }
 }
 
-// 模块级 hinge 档位 + pivot 缓存（跨帧阻尼）；模型切换时由调用方 resetPartMotionState 清空
+// 模块级 hinge/lift 档位 + pivot 缓存 + 往复时钟（跨帧）；模型切换时由调用方 resetPartMotionState 清空
 tickPartMotions._hinge = {};
 tickPartMotions._pivots = {};
+tickPartMotions._clock = 0;
 // K 帧绑定表（defId → {mixer, action,...}），由 part-clip-motions 注入
 tickPartMotions.clipBindings = null;
 
@@ -373,6 +439,7 @@ function clipDrivenCache(bindings) {
 export function resetPartMotionState() {
   tickPartMotions._hinge = {};
   tickPartMotions._pivots = {};
+  tickPartMotions._clock = 0;
 }
 
 /** 注入 K 帧绑定表（HarvesterAnimationDriver 建立后传入，供程序化层避让） */
