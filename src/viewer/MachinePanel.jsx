@@ -44,6 +44,9 @@ export default function MachinePanel({
   onDispatch,
   onFocusPart,
   showcase = false,
+  partMotionDefs = [],
+  partMotionToggles = {},
+  onTogglePartMotion,
 }) {
   if (!config?.enabled || !machine) return null;
 
@@ -110,6 +113,25 @@ export default function MachinePanel({
           </div>
         ))}
       </div>
+
+      {partMotionDefs.length > 0 && (
+        <div className="machine-panel-parts">
+          <span className="machine-panel-label">部件动作</span>
+          <div className="machine-parts-list">
+            {partMotionDefs.map((def) => (
+              <button
+                key={def.id}
+                type="button"
+                className={partMotionToggles[def.id] ? "is-active" : ""}
+                title={`${def.label}开 / 合`}
+                onClick={() => onTogglePartMotion?.(def.id)}
+              >
+                {def.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {config.parts?.length > 0 && (
         <div className="machine-panel-parts">

@@ -64,6 +64,7 @@ import HarvesterAnimationDriver from "./HarvesterAnimationDriver.jsx";
 import VehicleMotionDriver from "./VehicleMotionDriver.jsx";
 import MachineSimTicker from "./MachineSimTicker.jsx";
 import AssemblyGroundAligner from "./AssemblyGroundAligner.jsx";
+import { collectAllPartMotionNodes, PART_MOTION_DEFS } from "./parts-motion.js";
 import AssemblyBoundsOverlay from "./AssemblyBoundsOverlay.jsx";
 import { offsetShotByLift } from "./assembly-bounds.js";
 import ModelClipAnimationDriver from "./ModelClipAnimationDriver.jsx";
@@ -889,6 +890,8 @@ function SceneContent({
   models,
   renderModels = models,
   modelsInfo,
+  partMotionNodes,
+  partMotionToggles,
   shot,
   variant,
   hotspots,
@@ -1100,6 +1103,8 @@ function SceneContent({
             modelId={renderModels[0]?.id}
             modelIds={renderModels.map((model) => model.id)}
             machine={machine}
+            partMotionNodes={partMotionNodes}
+            manualToggles={partMotionToggles}
           />
         </>
       )}
@@ -1497,6 +1502,22 @@ export default function SceneViewer({
   const [autoRotate, setAutoRotate] = useState(Boolean(normalizedScene.controls?.autoRotate));
   const [presentationMode, setPresentationMode] = useState(false);
   const [constrainedRenderer, setConstrainedRenderer] = useState(false);
+  // 分件内部节点动作（拨禾轮/搅龙/卸粮筒/各类盖板开合），见 parts-motion.js
+  const [partMotionToggles, setPartMotionToggles] = useState({});
+  const partMotionSignature = renderModels.map((model) => model.id).join("|");
+  const partMotionNodes = useMemo(
+    () => collectAllPartMotionNodes(modelRefs.current, renderModels.map((model) => model.id)),
+    // modelRefs.current 在模型挂载后填充；用 modelsInfo 触发重算
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [partMotionSignature, modelsInfo]
+  );
+  const partMotionManualDefs = useMemo(
+    () => PART_MOTION_DEFS.filter((def) => def.manual),
+    []
+  );
+  const handleTogglePartMotion = useCallback((defId) => {
+    setPartMotionToggles((previous) => ({ ...previous, [defId]: !previous[defId] }));
+  }, []);
 
   const adaptiveModelLod = adaptiveQuality && normalizedScene.renderer?.adaptiveModelLod !== false;
   const models = useMemo(() => normalizedScene.models.map((model) => {
@@ -2062,6 +2083,8 @@ export default function SceneViewer({
           models={models}
           renderModels={renderModels}
           modelsInfo={modelsInfo}
+          partMotionNodes={partMotionNodes}
+          partMotionToggles={partMotionToggles}
           shot={activeShot}
           variant={variant}
           hotspots={hotspots}
@@ -2125,6 +2148,9 @@ export default function SceneViewer({
             machine={machine}
             showcase={isShowcase}
             onDispatch={runtime.dispatch}
+            partMotionDefs={partMotionManualDefs}
+            partMotionToggles={partMotionToggles}
+            onTogglePartMotion={handleTogglePartMotion}
             onFocusPart={(part) => {
               runtime.dispatch({ type: "autoplay/set", payload: { value: false } });
               if (Array.isArray(part?.modelIds) && part.modelIds.length > 0) {

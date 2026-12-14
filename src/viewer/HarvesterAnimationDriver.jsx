@@ -1,13 +1,16 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { tickPartMotions, resetPartMotionState } from "./parts-motion.js";
 
 /**
  * 收获机动画适配器（支持多模型装配）。
  *
- * 优先按命名约定驱动：
- * ANIM_WHEEL_* / ANIM_HEADER_* / ANIM_CONVEYOR_* / ANIM_UNLOAD
- * 若无约定节点，则按分件模型 id 做轻量示意旋转（轮系 / 割台 / 卸粮）。
+ * 三层驱动：
+ * 1. part-motion 注册表（parts-motion.js）：按 GS8239 分件内部节点名驱动
+ *    拨禾轮 / 搅龙 / 卸粮筒回转 / 各盖板开合等真实铰接动作
+ * 2. ANIM_* 命名约定节点（历史约定，保持兼容）
+ * 3. 分件 id 兜底示意旋转（轮系 / 割台 / 卸粮）
  */
 function collectAnimNodes(root) {
   const nodes = {
@@ -27,17 +30,40 @@ function collectAnimNodes(root) {
   return nodes;
 }
 
-export default function HarvesterAnimationDriver({ modelRefs, modelId, machine, modelIds = [] }) {
+export default function HarvesterAnimationDriver({
+  modelRefs,
+  modelId,
+  machine,
+  modelIds = [],
+  partMotionNodes = null,
+  manualToggles = {},
+}) {
   const machineRef = useRef(machine);
   const cacheRef = useRef({ signature: "", named: null, fallback: null });
+  const togglesRef = useRef(manualToggles);
 
   useEffect(() => {
     machineRef.current = machine;
   }, [machine]);
 
+  useEffect(() => {
+    togglesRef.current = manualToggles;
+  }, [manualToggles]);
+
   useFrame((_, delta) => {
     const refs = modelRefs?.current;
     if (!refs) return;
+
+    // —— 1. 分件内部节点动作（真实建模节点）——
+    if (partMotionNodes && machineRef.current) {
+      tickPartMotions(partMotionNodes, {
+        delta,
+        machineState: machineRef.current.state,
+        telemetry: machineRef.current.telemetry,
+        manualToggles: togglesRef.current,
+        spinRate: machineRef.current.animation?.speed || 1,
+      });
+    }
 
     const ids = modelIds.length > 0 ? modelIds : (modelId ? [modelId] : [...refs.keys()]);
     const signature = ids.join("|");
@@ -65,6 +91,7 @@ export default function HarvesterAnimationDriver({ modelRefs, modelId, machine, 
         }
       });
       cacheRef.current = { signature, named, fallback };
+      resetPartMotionState();
     }
 
     const current = machineRef.current;
