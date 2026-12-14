@@ -63,6 +63,7 @@ import MachinePanel from "./MachinePanel.jsx";
 import HarvesterAnimationDriver from "./HarvesterAnimationDriver.jsx";
 import VehicleMotionDriver from "./VehicleMotionDriver.jsx";
 import MachineSimTicker from "./MachineSimTicker.jsx";
+import GrainFillVisual from "./GrainFillVisual.jsx";
 import AssemblyGroundAligner from "./AssemblyGroundAligner.jsx";
 import { collectAllPartMotionNodes, PART_MOTION_DEFS } from "./parts-motion.js";
 import AssemblyExplodeDriver from "./AssemblyExplodeDriver.jsx";
@@ -1079,6 +1080,9 @@ function SceneContent({
 
       <group ref={assemblyRootRef} name="assembly-root">
         {rootModels.map((entry) => renderModel(entry))}
+        {scene.machine?.enabled && (
+          <GrainFillVisual modelRefs={modelRefs} machine={machine} />
+        )}
       </group>
 
       <AssemblyExplodeDriver
