@@ -22,12 +22,14 @@ export const PART_MOTION_DEFS = [
     // K 帧驱动（guwu2.0.glb，43 条零件级 clip 同步播放整个拨禾轮总成运转：
     // 中轴管/弹齿/齿管/幅盘/箍/针/骨骼）。clipAll = 匹配全部同名轨道。
     // K 帧缺失时自动回退到下方 reel/reel-core/feeder-auger 的程序化旋转。
+    // 程序化兜底轴用 y：中轴管 K 帧轨道实测绕本地 Y 匀速旋转（251 帧连续），
+    // 0拨禾轮位移节点还带 R[y 0.173] 静态偏转，与 K 帧起始姿态一致
     id: "reel",
     label: "拨禾轮",
     modelId: "part-001-header",
     match: ["0拨禾轮位移"],
     kind: "spin",
-    axis: "x",
+    axis: "y",
     rate: 2.4,
     states: ["harvesting"],
     clip: ["中轴管旋转z动作", "弹齿", "齿管", "幅盘", "箍", "针", "弹齿管", "骨架", "中轴管螺栓", "幅盘配件", "幅盘银色螺栓"],
@@ -59,11 +61,14 @@ export const PART_MOTION_DEFS = [
   },
   {
     id: "bridge-drive",
-    label: "过桥传动",
+    label: "过桥传动辊",
     modelId: "part-002-bridge",
-    match: ["0过桥传动+旋转轴z"],
+    // 只转传动辊：父节点「0过桥传动+旋转轴z」下挂整个过桥总成
+    // （护罩/机体/液压等静止件），整组旋转会把静止件一起甩动
+    match: ["chaundonggun"],
     kind: "spin",
-    axis: "z",
+    // 传动辊几何长轴为本地 Y（bbox 154 vs 28），节点名"旋转轴z"标注与实际不符
+    axis: "y",
     rate: 3.2,
     states: ["harvesting"],
   },
