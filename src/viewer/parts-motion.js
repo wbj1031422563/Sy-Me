@@ -21,16 +21,14 @@ export const PART_MOTION_DEFS = [
   {
     // K 帧驱动（guwu2.0.glb，43 条零件级 clip 同步播放整个拨禾轮总成运转：
     // 中轴管/弹齿/齿管/幅盘/箍/针/骨骼）。clipAll = 匹配全部同名轨道。
-    // K 帧缺失时自动回退到下方 reel/reel-core/feeder-auger 的程序化旋转。
-    // 程序化兜底轴用 y：中轴管 K 帧轨道实测绕本地 Y 匀速旋转（251 帧连续），
-    // 0拨禾轮位移节点还带 R[y 0.173] 静态偏转，与 K 帧起始姿态一致
+    // K 帧缺失时弹齿等零件由 reel-core 兜底（随轴管联动），本项不再做
+    // 程序化旋转——「0拨禾轮位移」是拨禾轮升降滑座（定位节点）而非旋转
+    // 关节，程序化转它会让整个拨禾轮组公转（拆件感的来源之一）。
     id: "reel",
     label: "拨禾轮",
     modelId: "part-001-header",
     match: ["0拨禾轮位移"],
     kind: "spin",
-    axis: "y",
-    rate: 2.4,
     states: ["harvesting"],
     clip: ["中轴管旋转z动作", "弹齿", "齿管", "幅盘", "箍", "针", "弹齿管", "骨架", "中轴管螺栓", "幅盘配件", "幅盘银色螺栓"],
     clipAll: true,
@@ -177,7 +175,17 @@ export const PART_MOTION_DEFS = [
   },
 ];
 
-/** 在模型根里按注册表收集节点引用（带初始姿态快照） */
+/**
+ * 在模型根里按注册表收集节点引用（带初始姿态快照）。
+ *
+ * 快照污染防护：程序化动作每帧直接写节点旋转。模型生命周期里本函数会被
+ * 多次调用（纹理就绪、LOD 切换、材质模式变更等触发重算），若在节点已被
+ * 转过角度后重新快照，污染的基准会让误差逐次累积——表现为割台越漂越歪、
+ * 零件视觉上"拆开"。因此按节点做模块级缓存：首个快照终身有效；重入时若
+ * 节点已被转歪，先用旧快照还原到初始姿态，再继续沿用。
+ */
+const BASE_POSE_CACHE = new WeakMap();
+
 export function collectPartMotionNodes(root, modelId) {
   const found = [];
   if (!root) return found;
@@ -186,11 +194,22 @@ export function collectPartMotionNodes(root, modelId) {
     root.traverse((node) => {
       const name = node.name || "";
       if (!def.match.some((token) => name === token || name.includes(token))) return;
+      let base = BASE_POSE_CACHE.get(node);
+      if (!base) {
+        base = { quaternion: node.quaternion.clone(), position: node.position.clone() };
+        BASE_POSE_CACHE.set(node, base);
+      } else if (
+        !base.quaternion.equals(node.quaternion) || !base.position.equals(node.position)
+      ) {
+        // 姿态已被动作写过：先还原，避免旧快照丢失后误差固化
+        node.quaternion.copy(base.quaternion);
+        node.position.copy(base.position);
+      }
       found.push({
         def,
         node,
-        baseQuaternion: node.quaternion.clone(),
-        basePosition: node.position.clone(),
+        baseQuaternion: base.quaternion,
+        basePosition: base.position,
       });
     });
   }
@@ -246,6 +265,8 @@ export function tickPartMotions(
     if (def.kind === "spin") {
       const active = def.states?.includes(machineState);
       if (!active) continue;
+      // 仅 K 帧占位的注册项（无 axis/rate）：程序化层没有可执行动作，跳过
+      if (!def.axis || !def.rate) continue;
       const rotation = delta * def.rate * Math.max(spinRate, 0.2);
       for (const { node } of entries) {
         if (isClipDriven(node, tickPartMotions.clipBindings)) continue;
