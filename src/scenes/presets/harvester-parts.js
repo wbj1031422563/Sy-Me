@@ -68,7 +68,7 @@ export const HARVESTER_PARTS_WEB_L2_PROBE_FILE = "016text_model(shangcheti).glb"
 
 /** 该分件是否有 L2 低模（按原始体量门槛） */
 export function hasHarvesterPartL2(part) {
-  return Boolean(part) && (part.sizeMB || 0) >= HARVESTER_PARTS_L2_MIN_SIZE_MB;
+  return Boolean(part) && !part.noLod && (part.sizeMB || 0) >= HARVESTER_PARTS_L2_MIN_SIZE_MB;
 }
 
 /**
@@ -78,13 +78,16 @@ export function hasHarvesterPartL2(part) {
  * @property {string} label
  * @property {number} sizeMB
  * @property {boolean} [omitFromCore] 精简整机排除的超大体量件（默认含割台）
+ * @property {boolean} [noLod] 未生成 L2 低模（如 K 帧原始版），禁用性能档自动降模，
+ *   避免 L2 URL 404→返回 index.html 导致 GLTFLoader 解析失败
  */
 
 /** @type {HarvesterPartDef[]} */
 export const HARVESTER_PARTS = Object.freeze([
   // part-001 已换 K 帧版（同事交付 guwu2.0.glb）：43 条 clip 驱动拨禾轮总成
-  // （中轴管/弹齿/齿管/幅盘/箍/针 + 2 骨骼），节点名与原 CAD 导出一致
-  { id: "part-001-header", file: "001K帧（guwugetai）.glb", label: "谷物割台", sizeMB: 671.2, omitFromCore: true },
+  // （中轴管/弹齿/齿管/幅盘/箍/针 + 2 骨骼），节点名与原 CAD 导出一致。
+  // K 帧原始版未过压缩管线（L2 目录里只有旧文件名），标 noLod 走原地址
+  { id: "part-001-header", file: "001K帧（guwugetai）.glb", label: "谷物割台", sizeMB: 671.2, omitFromCore: true, noLod: true },
   { id: "part-002-bridge", file: "002text_model(guoqiao).glb", label: "过桥传动", sizeMB: 27.5 },
   { id: "part-003-cab", file: "003text_model(jiashitai).glb", label: "驾驶台", sizeMB: 248.8 },
   { id: "part-004-feeder", file: "004text_model(weirugun+jishicao).glb", label: "喂入辊+集石槽", sizeMB: 15.6 },
