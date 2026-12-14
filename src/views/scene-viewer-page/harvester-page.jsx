@@ -98,6 +98,8 @@ export default function HarvesterPage() {
   const [performance, setPerformance] = useState(null);
   const [selectedPartId, setSelectedPartId] = useState(null);
   const [showBounds, setShowBounds] = useState(false);
+  /** 爆炸视图档位 0..1：装配分件沿注册方向散开 */
+  const [explodeLevel, setExplodeLevel] = useState(0);
   const [sideOpen, setSideOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
   const [alignLabel, setAlignLabel] = useState("");
@@ -383,9 +385,10 @@ export default function HarvesterPage() {
       assemblyMeta: {
         ...twin.assemblyMeta,
         showBounds,
+        explodeLevel,
       },
     };
-  }, [scene, twinMode, showBounds]);
+  }, [scene, twinMode, showBounds, explodeLevel]);
   const selectedPart = useMemo(
     () => resolveShowroomPart({ partId: selectedPartId }, liveScene?.partDetails),
     [liveScene, selectedPartId]
@@ -634,6 +637,8 @@ export default function HarvesterPage() {
         localMultiSelect={localMultiSelect}
         localLayout={localLayout}
         showBounds={showBounds}
+        explodeLevel={explodeLevel}
+        onExplodeLevel={setExplodeLevel}
         sideOpen={sideOpen}
         onSideToggle={toggleSide}
         railOpen={railOpen}

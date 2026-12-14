@@ -65,6 +65,7 @@ import VehicleMotionDriver from "./VehicleMotionDriver.jsx";
 import MachineSimTicker from "./MachineSimTicker.jsx";
 import AssemblyGroundAligner from "./AssemblyGroundAligner.jsx";
 import { collectAllPartMotionNodes, PART_MOTION_DEFS } from "./parts-motion.js";
+import AssemblyExplodeDriver from "./AssemblyExplodeDriver.jsx";
 import AssemblyBoundsOverlay from "./AssemblyBoundsOverlay.jsx";
 import { offsetShotByLift } from "./assembly-bounds.js";
 import ModelClipAnimationDriver from "./ModelClipAnimationDriver.jsx";
@@ -892,6 +893,7 @@ function SceneContent({
   modelsInfo,
   partMotionNodes,
   partMotionToggles,
+  assemblyExplodeLevel = 0,
   shot,
   variant,
   hotspots,
@@ -1009,6 +1011,13 @@ function SceneContent({
   };
 
   const rootModels = renderModels.filter((model) => !model.parentId || !modelById.has(model.parentId));
+  // 爆炸视图只作用于装配分件（有 assemblyId 的根模型），仓库背景等不参与
+  const explodeModelIds = useMemo(
+    () => rootModels
+      .filter((model) => model.assemblyId && !model.warehouseRole)
+      .map((model) => model.id),
+    [rootModels]
+  );
 
   return (
     <>
@@ -1071,6 +1080,12 @@ function SceneContent({
       <group ref={assemblyRootRef} name="assembly-root">
         {rootModels.map((entry) => renderModel(entry))}
       </group>
+
+      <AssemblyExplodeDriver
+        modelRefs={modelRefs}
+        modelIds={explodeModelIds}
+        level={assemblyExplodeLevel}
+      />
 
       {adaptiveGround && (
         <AssemblyGroundAligner
@@ -1518,6 +1533,8 @@ export default function SceneViewer({
   const handleTogglePartMotion = useCallback((defId) => {
     setPartMotionToggles((previous) => ({ ...previous, [defId]: !previous[defId] }));
   }, []);
+  // 爆炸视图档位 0..1（装配分件沿注册方向散开）；从 scene.assemblyMeta 读取，由外部页面控制
+  const assemblyExplodeLevel = Number(scene.assemblyMeta?.explodeLevel) || 0;
 
   const adaptiveModelLod = adaptiveQuality && normalizedScene.renderer?.adaptiveModelLod !== false;
   const models = useMemo(() => normalizedScene.models.map((model) => {
@@ -2085,6 +2102,8 @@ export default function SceneViewer({
           modelsInfo={modelsInfo}
           partMotionNodes={partMotionNodes}
           partMotionToggles={partMotionToggles}
+          assemblyExplodeLevel={assemblyExplodeLevel}
+
           shot={activeShot}
           variant={variant}
           hotspots={hotspots}

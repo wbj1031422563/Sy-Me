@@ -477,6 +477,23 @@
     background: color-mix(in srgb, var(--page-accent) 14%, transparent);
     color: var(--page-accent);
   }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--page-accent);
+    cursor: pointer;
+  }
+
+  .harvester-showroom-panel-hints {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+
+    button {
+      text-align: center;
+      padding: 6px 4px;
+    }
+  }
 }
 
 .harvester-stage-swatches {

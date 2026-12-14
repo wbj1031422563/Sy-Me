@@ -50,6 +50,8 @@ function ShowroomChrome({
   localMultiSelect,
   localLayout,
   showBounds,
+  explodeLevel,
+  onExplodeLevel,
   sideOpen,
   onSideToggle,
   railOpen,
@@ -305,6 +307,35 @@ function ShowroomChrome({
             </div>
           </details>
         )}
+        <details className="harvester-showroom-panel" open>
+          <summary>爆炸视图</summary>
+          <div className="harvester-showroom-panel-body">
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={Math.round((explodeLevel || 0) * 100)}
+              title="拖动滑杆把整机分解为分件爆炸图"
+              onChange={(event) => onExplodeLevel?.(Number(event.target.value) / 100)}
+            />
+            <div className="harvester-showroom-panel-hints">
+              <button
+                type="button"
+                className={explodeLevel >= 0.99 ? "is-active" : ""}
+                onClick={() => onExplodeLevel?.(1)}
+              >
+                全爆炸
+              </button>
+              <button
+                type="button"
+                className={explodeLevel === 0 ? "is-active" : ""}
+                onClick={() => onExplodeLevel?.(0)}
+              >
+                装配复位
+              </button>
+            </div>
+          </div>
+        </details>
         <details className="harvester-showroom-panel">
           <summary>实景背景</summary>
           <div className="harvester-showroom-panel-body">
