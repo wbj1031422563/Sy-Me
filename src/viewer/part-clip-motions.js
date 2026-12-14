@@ -35,7 +35,7 @@ function findClip(animations, names) {
  * @param {Map<string, object[]>} byDefId parts-motion 的收集结果（提供 def + modelId）
  * @param {Map<string, {root: THREE.Object3D, animations: THREE.AnimationClip[]}>} modelClips
  *        每个分件 id → 模型根 + 动画数组（由调用方从 gltf 缓存传入）
- * @returns {Map<string, {def, mixer, action, kind, loop}>} defId → 绑定
+ * @returns {Map<string, {def, mixer, actions, kind, loop}>} defId → 绑定
  */
 export function bindClipMotions(byDefId, modelClips) {
   const bindings = new Map();
@@ -46,25 +46,47 @@ export function bindClipMotions(byDefId, modelClips) {
     const modelId = def.modelId;
     const source = modelId ? modelClips.get(modelId) : null;
     if (!source?.animations?.length) continue;
-    const clip = findClip(source.animations, def.clip);
-    if (!clip) continue;
+    // def.clipAll: 播放全部匹配 clip（表达式逐物体烘焙的交付是零件级多 clip，
+    // 同一动作拆成几十条同步轨道，需一并触发）；默认只播第一条匹配
+    const clips = def.clipAll
+      ? findClips(source.animations, def.clip)
+      : [findClip(source.animations, def.clip)].filter(Boolean);
+    if (clips.length === 0) continue;
 
     const mixer = new THREE.AnimationMixer(source.root);
-    const action = mixer.clipAction(clip);
-    const loop = def.kind === "spin";
-    if (loop) {
-      action.loop = THREE.LoopRepeat;
-    } else {
-      // 开合类：一次播放，播完停在末帧（倒放时停在首帧）
-      action.loop = THREE.LoopOnce;
-      action.clampWhenFinished = true;
-    }
-    action.play();
-    action.enabled = false; // 初始停用，tick 时按目标档位启用
+    const actions = clips.map((clip) => {
+      const action = mixer.clipAction(clip);
+      const loop = def.kind === "spin";
+      if (loop) {
+        action.loop = THREE.LoopRepeat;
+      } else {
+        // 开合类：一次播放，播完停在末帧（倒放时停在首帧）
+        action.loop = THREE.LoopOnce;
+        action.clampWhenFinished = true;
+      }
+      action.play();
+      action.enabled = false; // 初始停用，tick 时按目标档位启用
+      return action;
+    });
     mixer.update(0);
-    bindings.set(defId, { def, mixer, action, kind: def.kind, loop });
+    bindings.set(defId, { def, mixer, actions, kind: def.kind, loop: def.kind === "spin" });
   }
   return bindings;
+}
+
+/** 按 def.clip 名（数组 = 任一别名）匹配全部 clip，保持原顺序去重 */
+function findClips(animations, names) {
+  const list = Array.isArray(names) ? names : [names];
+  const matched = [];
+  const seen = new Set();
+  for (const clip of animations) {
+    if (seen.has(clip.name)) continue;
+    if (list.some((name) => clip.name === name || clip.name.includes(name))) {
+      matched.push(clip);
+      seen.add(clip.name);
+    }
+  }
+  return matched;
 }
 
 /**
@@ -76,7 +98,7 @@ export function bindClipMotions(byDefId, modelClips) {
 export function tickClipMotions(bindings, { delta, machineState, telemetry, manualToggles }) {
   void telemetry;
   if (!bindings || bindings.size === 0) return;
-  for (const { def, mixer, action, loop } of bindings.values()) {
+  for (const { def, mixer, actions, loop } of bindings.values()) {
     // 与 parts-motion.resolveMotionTarget 同语义（manual 优先，其后 states）
     const target = def.manual
       ? manualToggles?.[def.id]
@@ -87,28 +109,36 @@ export function tickClipMotions(bindings, { delta, machineState, telemetry, manu
         : 0;
     if (loop) {
       // 循环类：命中状态就转，退出状态立即停（相位保留，下次继续）
-      action.enabled = target > 0;
-      if (target > 0) mixer.update(delta);
+      const active = target > 0;
+      for (const action of actions) action.enabled = active;
+      if (active) mixer.update(delta);
       continue;
     }
-    // 开合类
+    // 开合类：多条 clip 同步正放/倒放（同一动作的零件级轨道）
+    const action = actions[0];
     action.enabled = true;
     const finishedAtEnd = action.time >= clipDuration(action) - 1e-4;
     const finishedAtStart = action.time <= 1e-4;
+    let timeScale;
+    let paused;
     if (target > 0.5) {
       if (finishedAtEnd) {
-        action.paused = true; // 已到打开位，停住
+        paused = true; // 已到打开位，停住
       } else {
-        action.paused = false;
-        action.timeScale = 1; // 正向播到打开
+        paused = false;
+        timeScale = 1; // 正向播到打开
       }
     } else {
       if (finishedAtStart) {
-        action.paused = true; // 已回闭合位，停住
+        paused = true; // 已回闭合位，停住
       } else {
-        action.paused = false;
-        action.timeScale = -1; // 倒放回闭合
+        paused = false;
+        timeScale = -1; // 倒放回闭合
       }
+    }
+    for (const a of actions) {
+      a.paused = paused;
+      if (timeScale !== undefined) a.timeScale = timeScale;
     }
     mixer.update(delta);
   }
@@ -121,8 +151,8 @@ function clipDuration(action) {
 /** 释放全部绑定（模型切换时调用） */
 export function disposeClipMotions(bindings) {
   if (!bindings) return;
-  for (const { mixer, action } of bindings.values()) {
-    action.stop();
+  for (const { mixer, actions } of bindings.values()) {
+    for (const action of actions) action.stop();
     mixer.stopAllAction();
   }
   bindings.clear();

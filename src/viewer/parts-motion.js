@@ -18,6 +18,9 @@ import * as THREE from "three";
 export const PART_MOTION_DEFS = [
   // —— 持续旋转（作业联动）——
   {
+    // K 帧驱动（guwu2.0.glb，43 条零件级 clip 同步播放整个拨禾轮总成运转：
+    // 中轴管/弹齿/齿管/幅盘/箍/针/骨骼）。clipAll = 匹配全部同名轨道。
+    // K 帧缺失时自动回退到下方 reel/reel-core/feeder-auger 的程序化旋转。
     id: "reel",
     label: "拨禾轮",
     modelId: "part-001-header",
@@ -26,6 +29,8 @@ export const PART_MOTION_DEFS = [
     axis: "x",
     rate: 2.4,
     states: ["harvesting"],
+    clip: ["中轴管旋转z动作", "弹齿", "齿管", "幅盘", "箍", "针", "弹齿管", "骨架", "中轴管螺栓", "幅盘配件", "幅盘银色螺栓"],
+    clipAll: true,
   },
   {
     id: "reel-core",
@@ -36,6 +41,7 @@ export const PART_MOTION_DEFS = [
     axis: "z",
     rate: 2.4,
     states: ["harvesting"],
+    // 轴管已含在 reel 的 K 帧轨道（中轴管旋转z动作）里，此处仅程序化兜底
   },
   {
     id: "feeder-auger",

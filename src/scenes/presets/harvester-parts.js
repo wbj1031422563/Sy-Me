@@ -82,7 +82,9 @@ export function hasHarvesterPartL2(part) {
 
 /** @type {HarvesterPartDef[]} */
 export const HARVESTER_PARTS = Object.freeze([
-  { id: "part-001-header", file: "001text_model（guwugetai）.glb", label: "谷物割台", sizeMB: 637.3, omitFromCore: true },
+  // part-001 已换 K 帧版（同事交付 guwu2.0.glb）：43 条 clip 驱动拨禾轮总成
+  // （中轴管/弹齿/齿管/幅盘/箍/针 + 2 骨骼），节点名与原 CAD 导出一致
+  { id: "part-001-header", file: "001K帧（guwugetai）.glb", label: "谷物割台", sizeMB: 671.2, omitFromCore: true },
   { id: "part-002-bridge", file: "002text_model(guoqiao).glb", label: "过桥传动", sizeMB: 27.5 },
   { id: "part-003-cab", file: "003text_model(jiashitai).glb", label: "驾驶台", sizeMB: 248.8 },
   { id: "part-004-feeder", file: "004text_model(weirugun+jishicao).glb", label: "喂入辊+集石槽", sizeMB: 15.6 },
