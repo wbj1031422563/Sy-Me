@@ -145,37 +145,47 @@ export default function HarvesterAnimationDriver({
     const isHarvesting = state === "harvesting";
     const rotation = delta * Math.max(speed, 0.6) * Math.max(animationSpeed, 0.2);
 
+    // 兜底示意旋转只服务"单模型 + 无注册动作"的旧场景；分件装配模式下
+    // 注册表（含 K 帧）已提供真实动作，整机级示意旋转会造成轨迹错乱，
+    // 有 part-motion 注册动作时一律停用。
     const named = cacheRef.current.named;
     const fallback = cacheRef.current.fallback;
+    const hasRegistryMotions = Boolean(partMotionNodes && partMotionNodes.size > 0);
     const useNamed = named.wheels.length + named.headers.length + named.conveyors.length + named.unload.length > 0;
+    const useFallback = !hasRegistryMotions && !useNamed;
 
     if (isDriving) {
-      const wheels = useNamed ? named.wheels : fallback.wheels;
-      wheels.forEach((node) => {
-        if (useNamed) node.rotation.x += rotation;
-        else node.rotation.y += rotation * 0.15;
-      });
+      if (useNamed || useFallback) {
+        const wheels = useNamed ? named.wheels : fallback.wheels;
+        wheels.forEach((node) => {
+          if (useNamed) node.rotation.x += rotation;
+          else node.rotation.y += rotation * 0.15;
+        });
+      }
     }
     if (isHarvesting) {
-      const headers = useNamed ? named.headers : fallback.headers;
-      headers.forEach((node) => {
-        if (useNamed) node.rotation.y += rotation * 1.3;
-        else node.rotation.y += rotation * 0.08;
-      });
-      named.conveyors.forEach((node) => {
-        node.rotation.z += rotation * 1.8;
-      });
+      if (useNamed || useFallback) {
+        const headers = useNamed ? named.headers : fallback.headers;
+        headers.forEach((node) => {
+          if (useNamed) node.rotation.y += rotation * 1.3;
+          else node.rotation.y += rotation * 0.08;
+        });
+        named.conveyors.forEach((node) => {
+          node.rotation.z += rotation * 1.8;
+        });
+      }
     }
 
     const unloadTarget = state === "unloading" ? -Math.PI * 0.42 : 0;
-    const unloadNodes = useNamed && named.unload.length ? named.unload : fallback.unload;
-    unloadNodes.forEach((node) => {
-      if (useNamed && named.unload.length) {
+    if (useNamed) {
+      named.unload.forEach((node) => {
         node.rotation.z = THREE.MathUtils.damp(node.rotation.z, unloadTarget, 4, delta);
-      } else {
+      });
+    } else if (useFallback) {
+      fallback.unload.forEach((node) => {
         node.rotation.y = THREE.MathUtils.damp(node.rotation.y, unloadTarget * 0.35, 3, delta);
-      }
-    });
+      });
+    }
   });
 
   return null;
