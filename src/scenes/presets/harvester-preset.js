@@ -32,6 +32,12 @@ export const WAREHOUSE_BACKDROP_URL = "/model/harvester-web/%E4%BB%93%E5%BA%93%E
  * 取 -0.8 让仓库地面与轮底同高（收获机站在仓库地面上，其下 0.8m 是室外基面）。
  */
 export const WAREHOUSE_GROUND_Y = -0.8;
+/**
+ * 仓库实景下收获机整体的 XZ 摆位（世界坐标，米）。
+ * 仓库内部约 x -11..47、z -57..14，车原位（原点）靠着西门偏一侧，
+ * 挪到仓库中部让四周留出环视空间，初始镜头跟随此摆位。
+ */
+export const WAREHOUSE_MACHINE_OFFSET = [17, -22];
 
 export const HARVESTER_MODEL_PLACEHOLDER = "/model/收获机.glb";
 
@@ -715,13 +721,20 @@ export function createHarvesterAssemblyScene({
     operationFlows: HARVESTER_OPERATION_FLOWS,
     models: warehouseBackdrop
       ? [
-        ...models,
+        ...models.map((model) => ({
+          ...model,
+          // 仓库实景下整车挪到仓库中部（XZ 平移；Y 走 CAD 原坐标 + 贴地测量）
+          position: [
+            model.position[0] + WAREHOUSE_MACHINE_OFFSET[0],
+            model.position[1],
+            model.position[2] + WAREHOUSE_MACHINE_OFFSET[1],
+          ],
+        })),
         {
           id: "warehouse-backdrop",
           label: "仓库实景",
           url: WAREHOUSE_BACKDROP_URL,
-          // 仓库 GLB 地面在 y≈-7.05（原点在仓库内部），抬升至展台地面 y=0，
-          // 收获机（CAD 原坐标）正好站在仓库地面上。
+          // 仓库 GLB 地面补偿见 WAREHOUSE_GROUND_Y；车按偏移量站到仓库中部。
           position: [0, WAREHOUSE_GROUND_Y, 0],
           rotation: [0, 0, 0],
           scale: 1,
@@ -773,22 +786,22 @@ export function createHarvesterAssemblyScene({
     },
     shots: [
       ...assemblyShots.filter(({ id }) => id !== "header-close" || parts.some((part) => part.id === "part-001-header")),
-      // 仓库实景机位：站在仓库内部宽敞处拍收获机（内部 x -11..47、z -57..14，
-      // 机位远离四面墙，避免初始视角贴墙/穿墙）
+      // 仓库实景机位：镜头目标跟随整车摆位（WAREHOUSE_MACHINE_OFFSET），
+      // 机位站在车周围仓库内部的宽敞处（内部 x -11..47、z -57..14）
       ...(warehouseBackdrop
         ? [
           {
             id: "warehouse-hero",
             label: "仓库主视觉",
-            position: [17, 4.8, -16],
-            target: [2.2, 1.4, -0.4],
+            position: [31, 4.8, -37],
+            target: [17.2, 1.4, -22.4],
             durationMs: 1600,
           },
           {
             id: "warehouse-wide",
             label: "仓库全景",
-            position: [34, 7.5, -30],
-            target: [0, 1.5, -10],
+            position: [-5, 8.5, -48],
+            target: [17, 1.5, -20],
             durationMs: 1800,
           },
         ]
