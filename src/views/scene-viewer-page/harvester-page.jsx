@@ -1,0 +1,673 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SceneViewer from "../../viewer/SceneViewer.jsx";
+import { inspectAssetFile } from "../../features/asset-workbench/asset-inspector.js";
+import {
+  applyHarvesterMeshDetail,
+  HARVESTER_ASSEMBLY_MODES,
+  HARVESTER_MODEL_PLACEHOLDER,
+  listHarvesterParts,
+  probeHarvesterPartsAvailable,
+  probeHarvesterPartsWebAvailable,
+  probeHarvesterPartsWebL2Available,
+  summarizeHarvesterParts,
+} from "../../scenes/presets/harvester-preset.js";
+import {
+  VISUAL_PRESETS,
+} from "../../features/asset-workbench/visual-presets.js";
+import { usePageTheme } from "../../theme/page-themes.js";
+import {
+  PRODUCT_STUDIO_SKIN,
+  SHOWROOM_SKINS,
+  applyShowroomSkin,
+} from "../../features/showroom-props/showroom-skins.js";
+import {
+  STAGE_SURFACE_PRESETS,
+  applyStageSurface,
+  applyCustomStageSurface,
+} from "../../features/showroom-props/stage-surface-presets.js";
+import {
+  HARVESTER_VISIBILITY_PRESETS,
+  applyHarvesterVisibilityPreset,
+} from "../../scenes/presets/harvester-visibility.js";
+import { downloadShowcasePack } from "../../features/asset-workbench/showcase-pack.js";
+import { buildShowroomGuide } from "../../features/showroom-props/showroom-guide.js";
+import { resolveShowroomPart } from "../../features/showroom-props/showroom-parts.js";
+import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
+import {
+  clearShowroomPreferences,
+  readShowroomPreferences,
+  writeShowroomPreferences,
+} from "../../navigation/showroom-preferences.js";
+import {
+  preferProductShowroom,
+  readMyShowroom,
+  rememberMyModels,
+} from "../../navigation/my-showroom.js";
+import {
+  applyVisualPreset,
+  buildWorkspaceScene,
+  createGenericShowcaseScene,
+  createLocalShowcaseScene,
+  describeAssemblyMode,
+  withTwinMode,
+  LOCAL_LAYOUT_ASSEMBLE,
+} from "./harvester-showcase-factory.js";
+import ShowcaseLanding from "./ShowcaseLanding.jsx";
+import ShowroomChrome from "./ShowroomChrome.jsx";
+import "./harvester-page.less";
+
+const DEMO_MODEL_URL = "/model/汽车.glb";
+/** 默认整机装配（含割台）；可切「精简整机」跳过 637MB 割台以加快加载 */
+const DEFAULT_ASSEMBLY_MODE = "full";
+
+export default function HarvesterPage() {
+  const inputRef = useRef(null);
+  const localUrlsRef = useRef([]);
+  const localFilesRef = useRef([]);
+  const localLoadRequestRef = useRef(0);
+  const runtimeRef = useRef(null);
+  const sceneApiRef = useRef(null);
+  const [savedShowroomPreferences, setSavedShowroomPreferences] = useState(() => readShowroomPreferences());
+  const [myShowroom, setMyShowroom] = useState(() => readMyShowroom());
+  const initialShowroomPreferencesRef = useRef(null);
+  if (!initialShowroomPreferencesRef.current) {
+    initialShowroomPreferencesRef.current = savedShowroomPreferences;
+  }
+  const { themeId, setThemeId } = usePageTheme();
+  const [assetStatus, setAssetStatus] = useState("checking");
+  const [scene, setScene] = useState(null);
+  const [assetLabel, setAssetLabel] = useState("工作区模型");
+  const [message, setMessage] = useState("");
+  const [healthReports, setHealthReports] = useState([]);
+  const [activePresetId, setActivePresetId] = useState(() => (
+    VISUAL_PRESETS.some((preset) => preset.id === savedShowroomPreferences.visualPreset)
+      ? savedShowroomPreferences.visualPreset
+      : "custom"
+  ));
+  const [twinMode, setTwinMode] = useState(false);
+  /** 实景仓库背景：开启后把压缩版仓库 GLB 放进展台，收获机位于仓库内部 */
+  const [warehouseBackdrop, setWarehouseBackdrop] = useState(false);
+  const [partsAvailable, setPartsAvailable] = useState(false);
+  const [partsWebAvailable, setPartsWebAvailable] = useState(false);
+  const [partsL2Available, setPartsL2Available] = useState(false);
+  const [assemblyMode, setAssemblyMode] = useState(DEFAULT_ASSEMBLY_MODE);
+  const [visibilityPreset, setVisibilityPreset] = useState("all");
+  const [localLayout, setLocalLayout] = useState(LOCAL_LAYOUT_ASSEMBLE);
+  const [localMultiSelect, setLocalMultiSelect] = useState(false);
+  const [loadStatus, setLoadStatus] = useState(null);
+  const [performance, setPerformance] = useState(null);
+  const [selectedPartId, setSelectedPartId] = useState(null);
+  const [showBounds, setShowBounds] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  const [alignLabel, setAlignLabel] = useState("");
+  const [runtimeVersion, setRuntimeVersion] = useState(0);
+  const [runtimeSnapshot, setRuntimeSnapshot] = useState({
+    shotId: null,
+    autoPlay: false,
+    variantId: null,
+  });
+  const handleModelStatus = useMemo(() => (status) => setLoadStatus(status), []);
+  const captureSceneApi = useCallback((api) => {
+    sceneApiRef.current = api;
+  }, []);
+  const preferredShowroomSkin = savedShowroomPreferences.showroomSkin || PRODUCT_STUDIO_SKIN;
+  const initialPreferredShowroomSkin = initialShowroomPreferencesRef.current.showroomSkin || PRODUCT_STUDIO_SKIN;
+  const initialPreferredStageSurface = initialShowroomPreferencesRef.current.stageSurface;
+  const initialPreferredVisualPreset = initialShowroomPreferencesRef.current.visualPreset;
+  const initialPreferredShotId = initialShowroomPreferencesRef.current.shotId;
+  const showroomSkin = scene?.showroomSkin || preferredShowroomSkin;
+  const stageSurface = scene?.stageSurface;
+  const hasSavedShowroomPreferences = Boolean(
+    savedShowroomPreferences.showroomSkin
+      || savedShowroomPreferences.stageSurface
+      || savedShowroomPreferences.visualPreset
+      || savedShowroomPreferences.shotId
+  );
+
+  useEffect(() => {
+    if (themeId === "forest") setThemeId("amber");
+  }, [themeId, setThemeId]);
+
+  useEffect(() => {
+    rememberWorkspaceSession({
+      route: "/viewer/harvester",
+      label: "收获机展厅",
+      detail: "主视觉、热点与镜头巡演",
+    });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [headerResponse, hasParts, hasPartsWeb, hasPartsL2] = await Promise.all([
+        fetch(HARVESTER_MODEL_PLACEHOLDER, { method: "HEAD" }).catch(() => null),
+        probeHarvesterPartsAvailable(),
+        probeHarvesterPartsWebAvailable(),
+        probeHarvesterPartsWebL2Available(),
+      ]);
+      if (!active) return;
+
+      const contentType = headerResponse?.headers.get("content-type") || "";
+      const headerOk = Boolean(headerResponse?.ok && !contentType.includes("text/html"));
+      setPartsAvailable(hasParts);
+      setPartsWebAvailable(hasPartsWeb);
+      setPartsL2Available(hasPartsL2);
+
+      if (!headerOk && !hasParts) {
+        setAssetStatus("select");
+        return;
+      }
+
+      const mode = hasParts ? DEFAULT_ASSEMBLY_MODE : "header";
+      setAssemblyMode(mode);
+      setVisibilityPreset("all");
+      const workspaceScene = buildWorkspaceScene(
+        mode,
+        hasParts,
+        initialPreferredShowroomSkin,
+        hasPartsWeb,
+        hasPartsL2,
+        false
+      );
+      const restoredVisualPreset = VISUAL_PRESETS.find((preset) => preset.id === initialPreferredVisualPreset);
+      const themedWorkspaceScene = restoredVisualPreset
+        ? applyVisualPreset(workspaceScene, restoredVisualPreset)
+        : workspaceScene;
+      const restoredWorkspaceScene = initialPreferredStageSurface
+        && initialPreferredStageSurface !== "custom"
+        ? applyStageSurface(themedWorkspaceScene, initialPreferredStageSurface)
+        : themedWorkspaceScene;
+      const restoredShotScene = initialPreferredShotId
+        && restoredWorkspaceScene.shots?.some((shot) => shot.id === initialPreferredShotId)
+        ? {
+          ...restoredWorkspaceScene,
+          camera: { ...restoredWorkspaceScene.camera, defaultShot: initialPreferredShotId },
+        }
+        : restoredWorkspaceScene;
+      setScene(applyHarvesterVisibilityPreset(
+        restoredShotScene,
+        "all"
+      ));
+      setAssetLabel(describeAssemblyMode(mode, hasParts));
+      setAssetStatus("ready");
+      if (hasParts) {
+        const summary = summarizeHarvesterParts(listHarvesterParts(mode));
+        setMessage(hasPartsWeb
+          ? `使用 ${summary.count} 个网页优化版分件。`
+          : `使用 ${summary.count} 个原始分件，约 ${summary.sizeMB} MB。`);
+      }
+    })();
+
+    return () => {
+      localLoadRequestRef.current += 1;
+      active = false;
+      localUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      localUrlsRef.current = [];
+      localFilesRef.current = [];
+    };
+  }, [initialPreferredShowroomSkin, initialPreferredStageSurface, initialPreferredVisualPreset, initialPreferredShotId]);
+
+  const syncShowroomPreferences = (patch) => {
+    writeShowroomPreferences(patch);
+    setSavedShowroomPreferences(readShowroomPreferences());
+  };
+
+  const clearRememberedVisualPreset = () => {
+    syncShowroomPreferences({ visualPreset: null });
+  };
+
+  const clearRememberedShot = () => {
+    syncShowroomPreferences({ shotId: null });
+  };
+
+  const clearLocalSelection = () => {
+    localLoadRequestRef.current += 1;
+    localUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    localUrlsRef.current = [];
+    localFilesRef.current = [];
+    setLocalLayout(LOCAL_LAYOUT_ASSEMBLE);
+    setLocalMultiSelect(false);
+  };
+
+  const applyAssemblyMode = (mode) => {
+    clearLocalSelection();
+    setSelectedPartId(null);
+    setAssemblyMode(mode);
+    setLoadStatus(null);
+    const skinned = buildWorkspaceScene(mode, partsAvailable, showroomSkin, partsWebAvailable, partsL2Available, warehouseBackdrop);
+    const withSurface = stageSurface && stageSurface !== "custom"
+      ? applyStageSurface(skinned, stageSurface)
+      : skinned;
+    const next = applyHarvesterVisibilityPreset(
+      applyHarvesterMeshDetail(withSurface, scene?.assemblyMeta?.meshDetail),
+      visibilityPreset
+    );
+    setScene(next);
+    setAssetLabel(describeAssemblyMode(mode, partsAvailable));
+    setTwinMode(false);
+    setActivePresetId("custom");
+    clearRememberedVisualPreset();
+    clearRememberedShot();
+    const meta = HARVESTER_ASSEMBLY_MODES[mode];
+    setMessage(meta ? `已切换为「${meta.label}」：${meta.description}` : "已切换装配模式。");
+  };
+
+  /** 开/关仓库实景背景：重建装配场景并把外观偏好（皮肤/基面/显隐/网格档）原样套回 */
+  const applyWarehouseBackdrop = (enabled) => {
+    if (warehouseBackdrop === enabled) return;
+    setWarehouseBackdrop(enabled);
+    if (localFilesRef.current.length) {
+      setMessage(enabled
+        ? "本地模型模式下暂不支持仓库实景，请先切回产品装配。"
+        : "已关闭仓库实景。");
+      return;
+    }
+    setSelectedPartId(null);
+    setLoadStatus(null);
+    const skinned = buildWorkspaceScene(assemblyMode, partsAvailable, showroomSkin, partsWebAvailable, partsL2Available, enabled);
+    const withSurface = stageSurface && stageSurface !== "custom"
+      ? applyStageSurface(skinned, stageSurface)
+      : skinned;
+    const next = applyHarvesterVisibilityPreset(
+      applyHarvesterMeshDetail(withSurface, scene?.assemblyMeta?.meshDetail),
+      visibilityPreset
+    );
+    setScene(next);
+    setTwinMode(false);
+    clearRememberedShot();
+    setMessage(enabled
+      ? "已开启仓库实景：收获机已放入仓库内部，加载大模型需要片刻。"
+      : "已关闭仓库实景，回到产品展台。");
+  };
+
+  const applyShowroomSkinChoice = (skinId) => {
+    const skin = SHOWROOM_SKINS.find((item) => item.id === skinId) || SHOWROOM_SKINS[0];
+    setScene((previous) => {
+      if (!previous) return previous;
+      return applyShowroomSkin({ ...previous, visualPreset: undefined }, skin.id, {
+        groundY: previous.ground?.y,
+      });
+    });
+    syncShowroomPreferences({
+      showroomSkin: skin.id,
+      stageSurface: skin.stageSurface || null,
+      visualPreset: null,
+    });
+    setActivePresetId("custom");
+    setMessage(`已应用展厅皮肤「${skin.label}」：${skin.description}`);
+  };
+
+  const applyStageSurfaceChoice = (presetId) => {
+    setScene((previous) => (previous ? applyStageSurface(previous, presetId) : previous));
+    syncShowroomPreferences({ stageSurface: presetId, visualPreset: null });
+    setActivePresetId("custom");
+    const preset = STAGE_SURFACE_PRESETS.find((item) => item.id === presetId);
+    setMessage(preset ? `已切换背景基面「${preset.label}」：${preset.description}` : "已更新背景基面。");
+  };
+
+  const applyCustomStageSurfaceChoice = (patch) => {
+    setScene((previous) => (previous ? applyCustomStageSurface(previous, patch) : previous));
+    syncShowroomPreferences({ stageSurface: null, visualPreset: null });
+    setActivePresetId("custom");
+    setMessage("已自定义背景 / 地面 / 地台颜色。");
+  };
+
+  const applyVisibilityChoice = (presetId) => {
+    setVisibilityPreset(presetId);
+    setScene((previous) => (previous ? applyHarvesterVisibilityPreset(previous, presetId) : previous));
+    const preset = HARVESTER_VISIBILITY_PRESETS.find((item) => item.id === presetId);
+    setMessage(preset ? `已切换性能档「${preset.label}」：${preset.description}` : "已更新显隐预设。");
+  };
+
+  const applyMeshDetail = (detail) => {
+    if (scene?.assemblyMeta?.meshDetail === detail) return;
+    setLoadStatus(null);
+    setScene((previous) => applyHarvesterMeshDetail(previous, detail));
+    setMessage(detail === "light" ? "大型部件正在切换到轻量网格。" : "大型部件正在恢复标准网格。");
+  };
+
+  const exportDemoPack = () => {
+    if (!scene) return;
+    const pack = downloadShowcasePack(scene, {
+      title: scene.title || "收获机展厅演示包",
+      note: `skin=${showroomSkin}; stage=${stageSurface}; preset=${activePresetId}; shot=${runtimeSnapshot.shotId || scene.camera?.defaultShot}; visibility=${visibilityPreset}; assembly=${assemblyMode}`,
+    });
+    setMessage(`已下载演示包「${pack.title}」（含场景 JSON 与元信息）。`);
+  };
+
+  const clearAppearancePreferences = () => {
+    clearShowroomPreferences();
+    setSavedShowroomPreferences({});
+    setScene((previous) => {
+      if (!previous) return previous;
+      const productStudioScene = applyShowroomSkin({ ...previous, visualPreset: undefined }, PRODUCT_STUDIO_SKIN, {
+        groundY: previous.ground?.y,
+      });
+      return applyStageSurface(productStudioScene, "soft-grey");
+    });
+    setActivePresetId("custom");
+    setMessage("已清除外观记忆，恢复产品影棚默认。");
+  };
+
+  const applyLocalLayout = (layout) => {
+    const files = localFilesRef.current;
+    const urls = localUrlsRef.current;
+    if (files.length < 2 || urls.length < 2) return;
+    setLocalLayout(layout);
+    const next = createLocalShowcaseScene(files, urls, { layout });
+    setScene((previous) => ({
+      ...previous,
+      id: next.id,
+      title: next.title,
+      models: next.models,
+      shots: next.shots,
+      camera: next.camera,
+      localLayout: next.localLayout,
+      assemblyMeta: next.assemblyMeta,
+    }));
+    setSelectedPartId(null);
+    setTwinMode(false);
+    setMessage(
+      layout === LOCAL_LAYOUT_ASSEMBLE
+        ? `已按原坐标自动装配 ${files.length} 个模型（关闭逐件落地）。`
+        : `已切换为并排对比：${files.length} 个模型沿 X 轴展开。`
+    );
+  };
+
+  const liveScene = useMemo(() => {
+    const twin = withTwinMode(scene, twinMode);
+    if (!twin?.assemblyMeta) return twin;
+    return {
+      ...twin,
+      assemblyMeta: {
+        ...twin.assemblyMeta,
+        showBounds,
+      },
+    };
+  }, [scene, twinMode, showBounds]);
+  const selectedPart = useMemo(
+    () => resolveShowroomPart({ partId: selectedPartId }, liveScene?.partDetails),
+    [liveScene, selectedPartId]
+  );
+  const guide = useMemo(() => buildShowroomGuide(liveScene, loadStatus), [liveScene, loadStatus]);
+
+  const resetShowroomView = () => {
+    const defaultShotId = liveScene?.camera?.defaultShot;
+    const shotId = guide.playableIds.includes(defaultShotId)
+      ? defaultShotId
+      : guide.playableIds[0];
+    if (!shotId) return;
+    syncShowroomPreferences({ shotId });
+    runtimeRef.current?.dispatch({ type: "autoplay/set", payload: { value: false } });
+    runtimeRef.current?.dispatch({ type: "shot/set", payload: { id: shotId } });
+    setSelectedPartId(null);
+    setMessage("已回到主视觉。可继续拖拽调整镜头。");
+  };
+
+  const chooseLocalModels = async (event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+    const requestId = localLoadRequestRef.current + 1;
+    localLoadRequestRef.current = requestId;
+    setAssetStatus("loading");
+    setMessage(`正在检查 ${files.length} 个模型…`);
+    const inspected = await Promise.all(files.map(async (file) => ({ file, report: await inspectAssetFile(file) })));
+    if (requestId !== localLoadRequestRef.current) return;
+    const supported = inspected.filter(({ report }) => report.previewSupported);
+    const skipped = inspected.length - supported.length;
+    if (!supported.length) {
+      setAssetStatus("select");
+      setMessage("没有可直接预览的模型，请将外部依赖打包为单文件 GLB。");
+      return;
+    }
+    localUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    const urls = supported.map(({ file }) => URL.createObjectURL(file));
+    const localFiles = supported.map(({ file }) => file);
+    localUrlsRef.current = urls;
+    localFilesRef.current = localFiles;
+    const layout = LOCAL_LAYOUT_ASSEMBLE;
+    setLocalLayout(layout);
+    setLocalMultiSelect(localFiles.length > 1);
+    setSelectedPartId(null);
+    setLoadStatus(null);
+    setScene(applyShowroomSkin(createLocalShowcaseScene(localFiles, urls, { layout }), showroomSkin));
+    setActivePresetId("custom");
+    clearRememberedVisualPreset();
+    clearRememberedShot();
+    setAssetLabel(
+      localFiles.length > 1
+        ? `${localFiles.length} 个本地模型 · 按原坐标装配`
+        : localFiles[0].name
+    );
+    setTwinMode(false);
+    setAssetStatus("ready");
+    rememberMyModels(localFiles);
+    setMyShowroom(readMyShowroom());
+    if (skipped) {
+      setMessage(`已按原坐标装配 ${localFiles.length} 个模型，跳过 ${skipped} 个需转换文件。`);
+    } else if (localFiles.length > 1) {
+      setMessage(`已按原坐标自动装配 ${localFiles.length} 个本地模型（identity + 关闭逐件落地）。`);
+    } else {
+      setMessage(`已加载本地模型「${localFiles[0].name}」。`);
+    }
+    // 健康检查：把资产检视报告中的性能评级与关键建议附在加载反馈里。
+    setHealthReports(inspected.map(({ file, report }) => ({ name: file.name, report })));
+  };
+
+  const openDemo = () => {
+    clearLocalSelection();
+    setLoadStatus(null);
+    setSelectedPartId(null);
+    setScene(applyShowroomSkin(createGenericShowcaseScene({
+      modelUrl: DEMO_MODEL_URL,
+      modelLabel: "示例汽车",
+      title: "模型展台 · 示例资产",
+    }), showroomSkin));
+    setAssetLabel("示例汽车 · 工作区资产");
+    setActivePresetId("custom");
+    clearRememberedVisualPreset();
+    clearRememberedShot();
+    setTwinMode(false);
+    setAssetStatus("ready");
+    preferProductShowroom();
+    setMyShowroom(readMyShowroom());
+    setMessage("已打开产品展台，可继续替换为本地模型。");
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      setSideOpen(false);
+      setRailOpen(false);
+      setSelectedPartId(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  const applyPreset = (preset) => {
+    setScene((previous) => (previous ? applyVisualPreset(previous, preset) : previous));
+    syncShowroomPreferences({ visualPreset: preset.id, shotId: preset.shot });
+    setActivePresetId(preset.id);
+    setMessage(`已应用“${preset.label}”：${preset.description}`);
+  };
+
+  const handleRuntimeReady = useCallback((runtime) => {
+    if (runtimeRef.current === runtime) return;
+    runtimeRef.current = runtime;
+    setRuntimeVersion((value) => value + 1);
+  }, []);
+
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return undefined;
+    const sync = () => {
+      const state = runtime.getState();
+      setRuntimeSnapshot((previous) => {
+        if (previous.shotId === state.shotId && previous.autoPlay === state.autoPlay
+          && previous.variantId === state.variantId) return previous;
+        return { shotId: state.shotId, autoPlay: state.autoPlay, variantId: state.variantId };
+      });
+    };
+    sync();
+    return runtime.subscribe(sync);
+  }, [runtimeVersion]);
+
+  const setShot = (shotId) => {
+    if (!guide.playableIds.includes(shotId)) return;
+    syncShowroomPreferences({ shotId });
+    runtimeRef.current?.dispatch({ type: "autoplay/set", payload: { value: false } });
+    runtimeRef.current?.dispatch({ type: "shot/set", payload: { id: shotId } });
+  };
+
+  const toggleTour = () => {
+    runtimeRef.current?.dispatch({
+      type: "autoplay/set",
+      payload: { value: !runtimeSnapshot.autoPlay },
+    });
+  };
+
+  const setVariant = (variantId) => {
+    runtimeRef.current?.dispatch({ type: "variant/set", payload: { id: variantId } });
+    setScene((previous) => (previous ? { ...previous, defaultVariant: variantId } : previous));
+  };
+
+  const toggleSide = (open) => {
+    setSideOpen(open);
+    if (open && window.matchMedia("(max-width: 780px)").matches) setRailOpen(false);
+  };
+
+  const toggleGuide = (open) => {
+    setRailOpen(open);
+    if (open && window.matchMedia("(max-width: 780px)").matches) setSideOpen(false);
+  };
+
+  if (!liveScene) {
+    return (
+      <ShowcaseLanding
+        inputRef={inputRef}
+        status={assetStatus}
+        message={message}
+        onChoose={() => inputRef.current?.click()}
+        onFileChange={chooseLocalModels}
+        onDemo={openDemo}
+        myShowroom={myShowroom}
+      />
+    );
+  }
+
+  return (
+    <div className="harvester-showcase-page">
+      <SceneViewer
+        scene={liveScene}
+        mode="showcase"
+        ui={{ header: false, dock: false, models: false, nodes: false, performance: false, loading: false }}
+        onRuntimeReady={handleRuntimeReady}
+        onModelStatus={handleModelStatus}
+        onPerformance={setPerformance}
+        onSceneApiReady={captureSceneApi}
+        onNodeSelect={(modelId, nodeId) => {
+          const part = resolveShowroomPart({ modelId, nodeId }, liveScene?.partDetails);
+          if (!part) return;
+          setSelectedPartId(part.id);
+          toggleSide(true);
+        }}
+        tourShotIds={guide.playableIds}
+        onHotspotSelect={(spot) => {
+          const part = resolveShowroomPart(spot, liveScene?.partDetails);
+          if (part) {
+            setSelectedPartId(part.id);
+            toggleSide(true);
+          }
+          if (guide.playableIds.includes(spot?.shotId)) {
+            if (!part) toggleGuide(true);
+            setShot(spot.shotId);
+          }
+        }}
+        onAssemblyAligned={(result) => {
+          if (!result?.ready) {
+            setAlignLabel("");
+            return;
+          }
+          const lift = Number(result.liftY || 0).toFixed(2);
+          const source = result.source === "wheels" ? "轮系底面" : "整机包围盒";
+          const size = result.bounds?.size;
+          const sizeText = Array.isArray(size)
+            ? ` · ${size[0].toFixed(1)}×${size[1].toFixed(1)}×${size[2].toFixed(1)} m`
+            : "";
+          const label = `${source} · 抬升 ${lift} m${sizeText}`;
+          setAlignLabel(label);
+        }}
+      />
+      {(!loadStatus || loadStatus.pending > 0) && (
+        <div className="harvester-showroom-loading" role="status" aria-live="polite">
+          <span className="harvester-showroom-loading-spinner" aria-hidden="true" />
+          <span>
+            <strong>{loadStatus?.loaded ? "正在补齐模型" : "正在准备模型"}</strong>
+            <small>
+              {loadStatus?.total
+                ? `${loadStatus.loaded}/${loadStatus.total} 个模型已就绪`
+                : "正在初始化浏览器渲染器…"}
+            </small>
+          </span>
+        </div>
+      )}
+      <ShowroomChrome
+        inputRef={inputRef}
+        assetLabel={assetLabel}
+        scene={liveScene}
+        guide={guide}
+        activePresetId={activePresetId}
+        activeShotId={runtimeSnapshot.shotId || liveScene.camera?.defaultShot}
+        autoPlay={runtimeSnapshot.autoPlay}
+        twinMode={twinMode}
+        message={message}
+        loadStatus={loadStatus}
+        performance={performance}
+        partsAvailable={partsAvailable}
+        assemblyMode={assemblyMode}
+        showroomSkin={showroomSkin}
+        stageSurface={stageSurface}
+        visibilityPreset={visibilityPreset}
+        localMultiSelect={localMultiSelect}
+        localLayout={localLayout}
+        showBounds={showBounds}
+        sideOpen={sideOpen}
+        onSideToggle={toggleSide}
+        railOpen={railOpen}
+        onRailToggle={toggleGuide}
+        alignLabel={alignLabel}
+        onAssemblyMode={applyAssemblyMode}
+        onShowroomSkin={applyShowroomSkinChoice}
+        onStageSurface={applyStageSurfaceChoice}
+        onCustomStageSurface={applyCustomStageSurfaceChoice}
+        onVisibilityPreset={applyVisibilityChoice}
+        onMeshDetail={applyMeshDetail}
+        warehouseBackdrop={warehouseBackdrop}
+        onWarehouseBackdrop={applyWarehouseBackdrop}
+        onLocalLayout={applyLocalLayout}
+        onShowBounds={setShowBounds}
+        onChoose={chooseLocalModels}
+        onDemo={openDemo}
+        onExportPack={exportDemoPack}
+        onPreset={applyPreset}
+        onShot={setShot}
+        onTour={toggleTour}
+        onVariant={setVariant}
+        onTwinMode={setTwinMode}
+        onResetView={resetShowroomView}
+        hasSavedShowroomPreferences={hasSavedShowroomPreferences}
+        onClearShowroomPreferences={clearAppearancePreferences}
+        onFitModels={() => sceneApiRef.current?.focusAllModels()}
+        healthReports={healthReports}
+        selectedPart={selectedPart}
+        onPartFocus={(part) => {
+          if (part?.shotId) setShot(part.shotId);
+        }}
+        onPartClose={() => setSelectedPartId(null)}
+      />
+    </div>
+  );
+}

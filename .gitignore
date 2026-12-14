@@ -1,0 +1,37 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Original high-poly workspace model (local preview only)
+/public/model/text_model001.glb
+# Local harvester showroom links (hardlink / junction into ../glb — do not commit)
+/public/model/收获机.glb
+/public/model/harvester-parts/
+# Optimized web GLBs (junction into ../glb-web — regenerate via npm run optimize:harvester)
+/public/model/harvester-web/
+# L2 low-poly LOD GLBs (junction into ../glb-web-l2 — regenerate via npm run optimize:harvester:l2)
+/public/model/harvester-web-l2/
+
+# Local screenshots captured while validating the asset workbench
+/asset-workbench-*.png
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

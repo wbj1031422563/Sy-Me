@@ -1,0 +1,41 @@
+.page-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.page-shell-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-shell-theme-control {
+  position: absolute;
+  top: 84px;
+  right: 24px;
+  z-index: 20;
+}
+
+.page-shell-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  font-size: 13px;
+
+  a {
+    color: inherit;
+    opacity: 0.72;
+    text-decoration: none;
+
+    &:hover {
+      opacity: 1;
+    }
+  }
+
+  span {
+    opacity: 0.4;
+  }
+}
