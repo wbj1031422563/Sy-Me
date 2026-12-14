@@ -53,7 +53,8 @@ export function createMachineState(config = {}) {
       fuel: 100,
       grainFill: 0,
       engineHours: 0,
-      headerHeight: 55,
+      // 初始割台贴地（真实停机状态），只有行驶时抬起
+      headerHeight: 35,
       rotorRpm: 0,
       ...(config.telemetry || {}),
     }),
@@ -87,9 +88,10 @@ function commandProfile(command) {
     case HARVESTER_COMMANDS.HARVEST:
       return { speed: 4, animationSpeed: 1.15, rotorRpm: 780, headerHeight: 35 };
     case HARVESTER_COMMANDS.UNLOAD:
-      return { speed: 0, animationSpeed: 0.8, rotorRpm: 0, headerHeight: 55 };
+      return { speed: 0, animationSpeed: 0.8, rotorRpm: 0, headerHeight: 35 };
     case HARVESTER_COMMANDS.STOP:
-      return { speed: 0, animationSpeed: 0, rotorRpm: 0, headerHeight: 55 };
+      // 停机/待机割台放回贴地（真实机器停机即落割台），避免悬在半空
+      return { speed: 0, animationSpeed: 0, rotorRpm: 0, headerHeight: 35 };
     default:
       return null;
   }

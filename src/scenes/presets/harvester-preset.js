@@ -225,7 +225,8 @@ export function createHarvesterScene({
         grainFill: 12,
         engineHours: 128.4,
         rotorRpm: 0,
-        headerHeight: 55,
+        // 初始割台贴地（停机状态），行驶时抬起
+        headerHeight: 35,
       },
       parts: [
         {
