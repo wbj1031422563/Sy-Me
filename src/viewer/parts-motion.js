@@ -142,31 +142,9 @@ export const PART_MOTION_DEFS = [
     states: ["unloading", "maintenance"],
     manual: true,
   },
-  {
-    id: "cab-door",
-    label: "驾驶室门",
-    modelId: "part-003-cab",
-    // 门件在 GLB 里是一组平级 mesh（无独立门组/铰链节点）：
-    // 玻璃/门皮/密封条/把手/安全锤/雨刮盖板/黑金属件/外护板/黑片。
-    // 用 pivot 模式绕门后缘竖直轴（x≈-1.44, 本地米）整体开门。
-    match: [
-      "000kaibijian_boli",
-      "kaibijian_anquanchui",
-      "kaibijian_bashou",
-      "kaibijian_heijinshu",
-      "kaibijian_heipian",
-      "kaibijian_menmifeng",
-      "kaibijian_youchemenwaihuban",
-      "kaibijian_yuguagaiban",
-    ],
-    kind: "hinge",
-    axis: "y",
-    range: 0.9,
-    states: ["maintenance"],
-    manual: true,
-    // 本地坐标（GLB 缩放 0.01 前的 CAD mm 单位换算：pivot 由运行时实测节点包围盒后换算）
-    pivot: "doorHinge",
-  },
+  // 驾驶室门（cab-door）暂缓：门件在 GLB 里与驾驶室弧面玻璃/内饰拍平在一起，
+  // 无独立门组与铰链节点，程序化推测开合效果不对，已下架待 K 帧模型重做。
+  // 保留的匹配节点清单见 git 历史（part-003-cab, kaibijian_*）。
   {
     id: "fold-pedal",
     label: "上车折叠踏板",
