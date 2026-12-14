@@ -72,6 +72,18 @@ export const PART_MOTION_DEFS = [
     states: ["harvesting"],
   },
   {
+    // 喂入辊（喂入搅龙下游，同属喂入链，转速与搅龙同量级）
+    // bbox 实测长轴 Y（174 vs 42/49），节点名 weirugunluoshuan 实为辊体总成
+    id: "feeder-roller",
+    label: "喂入辊",
+    modelId: "part-004-feeder",
+    match: ["weirugunluoshuan"],
+    kind: "spin",
+    axis: "y",
+    rate: 3.2,
+    states: ["harvesting"],
+  },
+  {
     id: "grain-elevator-auger",
     label: "籽粒升运器搅龙",
     modelId: "part-008-grain-elevator",
@@ -91,14 +103,49 @@ export const PART_MOTION_DEFS = [
     rate: 3.8,
     states: ["harvesting"],
   },
+  // 卸粮筒三条搅龙按实测长轴分拆（原合并配 y 导致横搅龙在错误平面旋转）：
+  // shuipingjiaolong 横搅龙 bbox [615,39,67] → X 轴
+  // xuanzhaunjiaolong 回转搅龙 bbox [189,39,47] → X 轴
+  // xielaigntong_shuzhijiaolong 竖搅龙 bbox [48,40,86] → Z 轴
+  {
+    id: "unloader-horizontal-auger",
+    label: "卸粮横向搅龙",
+    modelId: "part-015-unload",
+    match: ["shuipingjiaolong"],
+    kind: "spin",
+    axis: "x",
+    rate: 4,
+    states: ["unloading"],
+  },
+  {
+    id: "unloader-rotary-auger",
+    label: "卸粮回转搅龙",
+    modelId: "part-015-unload",
+    match: ["xuanzhaunjiaolong"],
+    kind: "spin",
+    axis: "x",
+    rate: 4,
+    states: ["unloading"],
+  },
   {
     id: "unloader-vertical",
-    label: "卸粮筒搅龙",
+    label: "卸粮竖直搅龙",
     modelId: "part-015-unload",
-    match: ["xielaigntong_shuzhijiaolong", "xuanzhaunjiaolong", "shuipingjiaolong"],
+    match: ["xielaigntong_shuzhijiaolong"],
+    kind: "spin",
+    axis: "z",
+    rate: 4,
+    states: ["unloading"],
+  },
+  {
+    // 粮箱底部两条横向输送搅龙（卸粮时把籽粒推向卸粮口）
+    id: "grain-tank-auger",
+    label: "粮箱横向搅龙",
+    modelId: "part-022-grain-tank",
+    match: ["jiaolong1", "jiaolong2"],
     kind: "spin",
     axis: "y",
-    rate: 4,
+    rate: 3.2,
     states: ["unloading"],
   },
 
