@@ -48,7 +48,7 @@ export const PART_MOTION_DEFS = [
   {
     id: "bridge-drive",
     label: "过桥传动",
-    modelId: "part-002-feeder-house",
+    modelId: "part-002-bridge",
     match: ["0过桥传动+旋转轴z"],
     kind: "spin",
     axis: "z",
@@ -123,9 +123,34 @@ export const PART_MOTION_DEFS = [
     manual: true,
   },
   {
+    id: "cab-door",
+    label: "驾驶室门",
+    modelId: "part-003-cab",
+    // 门件在 GLB 里是一组平级 mesh（无独立门组/铰链节点）：
+    // 玻璃/门皮/密封条/把手/安全锤/雨刮盖板/黑金属件/外护板/黑片。
+    // 用 pivot 模式绕门后缘竖直轴（x≈-1.44, 本地米）整体开门。
+    match: [
+      "000kaibijian_boli",
+      "kaibijian_anquanchui",
+      "kaibijian_bashou",
+      "kaibijian_heijinshu",
+      "kaibijian_heipian",
+      "kaibijian_menmifeng",
+      "kaibijian_youchemenwaihuban",
+      "kaibijian_yuguagaiban",
+    ],
+    kind: "hinge",
+    axis: "y",
+    range: 0.9,
+    states: ["maintenance"],
+    manual: true,
+    // 本地坐标（GLB 缩放 0.01 前的 CAD mm 单位换算：pivot 由运行时实测节点包围盒后换算）
+    pivot: "doorHinge",
+  },
+  {
     id: "fold-pedal",
     label: "上车折叠踏板",
-    modelId: "part-016-chassis",
+    modelId: "part-016-ladder",
     match: ["tizataban_dong"],
     kind: "hinge",
     axis: "z",
@@ -216,6 +241,50 @@ export function tickPartMotions(
     const eased = THREE.MathUtils.damp(previous, target, 3.5, delta);
     tickPartMotions._hinge = { ...tickPartMotions._hinge, [stateKey]: eased };
     const angle = def.range * (def.invert ? -eased : eased);
+    if (def.pivot) {
+      // pivot 模式：门件是平级 mesh、无铰链节点。绕“门件后缘的竖直线”整体旋转。
+      // 所有数学在节点父本地空间完成：首次触发时把世界竖直轴和世界铰链点
+      // 变换到父本地空间缓存（父链相对变换稳定，缓存可持续使用）。
+      const pivotKey = `pivot:${defId}`;
+      let frame = tickPartMotions._pivots?.[pivotKey];
+      if (!frame && entries.length) {
+        const box = new THREE.Box3();
+        const tmp = new THREE.Box3();
+        for (const { node } of entries) {
+          tmp.setFromObject(node);
+          box.union(tmp);
+        }
+        const sample = entries[0].node;
+        const parentInv = new THREE.Matrix4().copy(sample.parent.matrixWorld).invert();
+        // 世界竖直轴 → 父本地轴方向
+        const localAxis = new THREE.Vector3(0, 1, 0)
+          .transformDirection(sample.parent.matrixWorld).normalize();
+        // 铰链点：门件联合包围盒后缘（min x）竖直线，取盒底一点 → 父本地
+        const worldPivot = new THREE.Vector3(box.min.x, box.min.y, box.min.z);
+        const localPivot = worldPivot.applyMatrix4(parentInv);
+        frame = { axis: localAxis, pivot: localPivot };
+        tickPartMotions._pivots = { ...tickPartMotions._pivots, [pivotKey]: frame };
+      }
+      if (frame) {
+        const rotation = new THREE.Quaternion().setFromAxisAngle(frame.axis, angle);
+        const pivotM = new THREE.Matrix4().makeTranslation(
+          frame.pivot.x, frame.pivot.y, frame.pivot.z
+        );
+        const pivotInv = pivotM.clone().invert();
+        const rotM = new THREE.Matrix4().makeRotationFromQuaternion(rotation);
+        // M' = P · R · P⁻¹ · M（绕任意轴线的刚体旋转）
+        const transform = pivotM.multiply(rotM).multiply(pivotInv);
+        const tmpScale = new THREE.Vector3();
+        for (const { node, baseQuaternion, basePosition } of entries) {
+          const baseLocal = new THREE.Matrix4().compose(
+            basePosition, baseQuaternion, node.scale
+          );
+          const newLocal = new THREE.Matrix4().multiplyMatrices(transform, baseLocal);
+          newLocal.decompose(node.position, node.quaternion, tmpScale);
+        }
+      }
+      continue;
+    }
     for (const { node, baseQuaternion } of entries) {
       node.quaternion.copy(baseQuaternion)
         .multiply(new THREE.Quaternion().setFromAxisAngle(AXIS[def.axis], angle));
@@ -223,8 +292,9 @@ export function tickPartMotions(
   }
 }
 
-// 模块级 hinge 档位缓存（跨帧阻尼）；模型切换时由调用方 resetPartMotions 清空
+// 模块级 hinge 档位 + pivot 缓存（跨帧阻尼）；模型切换时由调用方 resetPartMotionState 清空
 tickPartMotions._hinge = {};
+tickPartMotions._pivots = {};
 
 const AXIS = {
   x: new THREE.Vector3(1, 0, 0),
@@ -234,4 +304,5 @@ const AXIS = {
 
 export function resetPartMotionState() {
   tickPartMotions._hinge = {};
+  tickPartMotions._pivots = {};
 }
