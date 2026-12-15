@@ -122,7 +122,9 @@ export async function loadAdminBaseline(fetchImpl = fetch) {
     const changed = JSON.stringify(merged) !== JSON.stringify(local);
     if (changed) {
       try {
-        localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify({ ...merged, updatedAt: new Date().toISOString() }));
+        // 基线合并不写 updatedAt：那是"管理员本机修改"的标记，
+        // 误标会让这台设备从此不再采纳新下发的基线。
+        localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify(merged));
         snapshotCache = null; // 下次 getSnapshot 重建
         LISTENERS.forEach((listener) => {
           try { listener(readAdminConfig()); } catch { /* 单个订阅者异常不扩散 */ }

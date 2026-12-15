@@ -14,7 +14,6 @@ import {
 import {
   VISUAL_PRESETS,
 } from "../../features/asset-workbench/visual-presets.js";
-import { usePageTheme } from "../../theme/page-themes.js";
 import {
   PRODUCT_STUDIO_SKIN,
   SHOWROOM_SKINS,
@@ -38,6 +37,8 @@ import {
   readShowroomPreferences,
   writeShowroomPreferences,
 } from "../../navigation/showroom-preferences.js";
+import { getInitialQualityTier } from "../../viewer/adaptive-quality.js";
+import { readAdminConfig } from "../../navigation/admin-config.js";
 import {
   preferProductShowroom,
   readMyShowroom,
@@ -67,13 +68,16 @@ export default function HarvesterPage() {
   const localLoadRequestRef = useRef(0);
   const runtimeRef = useRef(null);
   const sceneApiRef = useRef(null);
+  /** 首载网格档：L2 轻量起步（23 件 CAD 分件主线程解析极重），探测为高端设备且未禁用 L2 时，
+   * 全部就绪后自动升级标准网格；用户手动切换后不再自动干预。 */
+  const initialMeshDetailRef = useRef(null);
+  const meshDetailTouchedRef = useRef(false);
   const [savedShowroomPreferences, setSavedShowroomPreferences] = useState(() => readShowroomPreferences());
   const [myShowroom, setMyShowroom] = useState(() => readMyShowroom());
   const initialShowroomPreferencesRef = useRef(null);
   if (!initialShowroomPreferencesRef.current) {
     initialShowroomPreferencesRef.current = savedShowroomPreferences;
   }
-  const { themeId, setThemeId } = usePageTheme();
   const [assetStatus, setAssetStatus] = useState("checking");
   const [scene, setScene] = useState(null);
   const [assetLabel, setAssetLabel] = useState("工作区模型");
@@ -126,10 +130,6 @@ export default function HarvesterPage() {
       || savedShowroomPreferences.visualPreset
       || savedShowroomPreferences.shotId
   );
-
-  useEffect(() => {
-    if (themeId === "forest") setThemeId("amber");
-  }, [themeId, setThemeId]);
 
   useEffect(() => {
     rememberWorkspaceSession({
@@ -187,8 +187,17 @@ export default function HarvesterPage() {
           camera: { ...restoredWorkspaceScene.camera, defaultShot: initialPreferredShotId },
         }
         : restoredWorkspaceScene;
+      // 首载网格档决策：L2 轻量起步把可交互时间从 ~2.5 分钟压到 ~40 秒
+      //（23 件 CAD 分件的 GLB 解析全在主线程，L1 单件 150 万三角）。
+      // 管理中枢禁用 L2 时保持标准网格；探测档位供"就绪后自动升级"参考。
+      const adminDisableLod = (() => {
+        try { return readAdminConfig().disableAdaptiveLod; } catch { return false; }
+      })();
+      const startDetail = hasPartsL2 && !adminDisableLod ? "light" : "standard";
+      initialMeshDetailRef.current = startDetail;
+      const detailedScene = hasParts ? applyHarvesterMeshDetail(restoredShotScene, startDetail) : restoredShotScene;
       setScene(applyHarvesterVisibilityPreset(
-        restoredShotScene,
+        detailedScene,
         "all"
       ));
       setAssetLabel(describeAssemblyMode(mode, hasParts));
@@ -324,10 +333,33 @@ export default function HarvesterPage() {
 
   const applyMeshDetail = (detail) => {
     if (scene?.assemblyMeta?.meshDetail === detail) return;
+    meshDetailTouchedRef.current = true;
     setLoadStatus(null);
     setScene((previous) => applyHarvesterMeshDetail(previous, detail));
     setMessage(detail === "light" ? "大型部件正在切换到轻量网格。" : "大型部件正在恢复标准网格。");
   };
+
+  // 高端设备：全部就绪后自动把轻量网格升级为标准网格（视觉细节拉满）。
+  // 用户手动切过网格档、或管理中枢禁用 L2 时不干预；升级前留 2.5 秒让用户先看。
+  const loadedCount = loadStatus?.loaded ?? 0;
+  const totalCount = loadStatus?.total ?? 0;
+  const allModelsReady = totalCount > 0 && loadedCount >= totalCount;
+  const upgradePendingRef = useRef(false);
+  useEffect(() => {
+    if (!allModelsReady || upgradePendingRef.current) return undefined;
+    if (meshDetailTouchedRef.current) return undefined;
+    if (initialMeshDetailRef.current !== "light") return undefined;
+    if (scene?.assemblyMeta?.meshDetail !== "light") return undefined;
+    let tier = "high";
+    try { tier = getInitialQualityTier({ modelCount: totalCount }); } catch { /* 探测失败按 high */ }
+    if (tier === "performance" || tier === "balanced") return undefined;
+    upgradePendingRef.current = true;
+    const timer = setTimeout(() => {
+      setScene((previous) => applyHarvesterMeshDetail(previous, "standard"));
+      setMessage("轻量网格加载完成，已自动切换到标准网格以呈现完整细节。");
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [allModelsReady, scene?.assemblyMeta?.meshDetail, totalCount]);
 
   const exportDemoPack = () => {
     if (!scene) return;
@@ -389,6 +421,23 @@ export default function HarvesterPage() {
       },
     };
   }, [scene, twinMode, showBounds, explodeLevel]);
+  // 首屏核心件（loadPriority 已标定外观主件）：这些就绪即收起加载横幅，
+  // 剩余内部件在后台分批补齐，不再让用户等满 23 件。
+  const corePartIds = useMemo(() => {
+    const models = liveScene?.models || [];
+    const prioritized = models.filter((model) => Number.isFinite(model.loadPriority) && model.loadPriority < 100);
+    if (!prioritized.length) return null;
+    return new Set(prioritized.map((model) => model.id));
+  }, [liveScene]);
+  const corePartsReady = useMemo(() => {
+    if (!corePartIds || !loadStatus) return true;
+    if (corePartIds.size > (loadStatus.total || 0)) return true; // 非整机装配，退回全量判定
+    const loadedSet = new Set(loadStatus.loadedIds || []);
+    for (const id of corePartIds) {
+      if (!loadedSet.has(id)) return false;
+    }
+    return true;
+  }, [corePartIds, loadStatus]);
   const selectedPart = useMemo(
     () => resolveShowroomPart({ partId: selectedPartId }, liveScene?.partDetails),
     [liveScene, selectedPartId]
@@ -604,7 +653,7 @@ export default function HarvesterPage() {
           setAlignLabel(label);
         }}
       />
-      {(!loadStatus || loadStatus.pending > 0) && (
+      {(!loadStatus || (loadStatus.pending > 0 && !corePartsReady)) && (
         <div className="harvester-showroom-loading" role="status" aria-live="polite">
           <span className="harvester-showroom-loading-spinner" aria-hidden="true" />
           <span>

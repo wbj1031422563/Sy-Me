@@ -1597,6 +1597,41 @@ export default function SceneViewer({
 
   const activeGroupsSettled = modelGroups.slice(0, progressiveRootCount)
     .every((group) => isModelGroupSettled(group, modelsInfo, modelErrors));
+
+  // 网络预热：分批挂载只挡「解析+上 GPU」，未挂载件的下载被串行排队，
+  // 造成"解析 3s → 才开始下一件"的空窗。这里低优先级预取未挂载模型的
+  // 字节流（限并发 4），挂载批次推进时 GLTFLoader 直接命中 HTTP 缓存秒读。
+  const pendingWarmUrls = useMemo(() => {
+    if (!progressiveLoading) return [];
+    return modelGroups
+      .slice(progressiveRootCount)
+      .flatMap((group) => group.map(({ url }) => url))
+      .filter(Boolean);
+  }, [modelGroups, progressiveLoading, progressiveRootCount]);
+  useEffect(() => {
+    if (!pendingWarmUrls.length) return undefined;
+    const controller = new AbortController();
+    let active = 0;
+    let stopped = false;
+    const queue = [...new Set(pendingWarmUrls)];
+    const pump = () => {
+      while (!stopped && active < 4 && queue.length) {
+        const url = queue.shift();
+        active += 1;
+        fetch(url, { signal: controller.signal, priority: "low" })
+          .catch(() => { /* 预热失败不阻塞正式加载 */ })
+          .finally(() => {
+            active -= 1;
+            pump();
+          });
+      }
+    };
+    pump();
+    return () => {
+      stopped = true;
+      controller.abort();
+    };
+  }, [pendingWarmUrls]);
   useEffect(() => {
     if (!progressiveLoading || !activeGroupsSettled || progressiveRootCount >= progressiveRootTotal) return undefined;
     // 留出一帧以上给浏览器显示已就绪的部件，再启动下一批。
