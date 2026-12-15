@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import "./home.less";
 import PageThemeControl from "../../features/page-theme/PageThemeControl.jsx";
-import { usePageTheme } from "../../theme/page-themes.js";
 import { ProductNavigation } from "../../components/ProductNavigation.jsx";
 import { PRODUCT_ROUTES } from "../../navigation/product-navigation.js";
 import { readWorkspaceSession } from "../../navigation/workspace-session.js";
@@ -33,17 +32,11 @@ const WORKFLOW_STEPS = [
 ];
 
 function Home() {
-  const { themeId, setThemeId } = usePageTheme();
   const [resumeSession] = useState(() => readWorkspaceSession());
   const [myShowroom] = useState(() => readMyShowroom());
   const catalogEntries = listShowroomEntries().filter((entry) => entry.route);
   const featuredEntry = catalogEntries.find((entry) => entry.featured);
   const useMyShowroom = myShowroom?.mode === "mine" && myShowroom?.modelName;
-
-  useEffect(() => {
-    // 展厅门户默认偏向麦田金展示主题；用户已自选其它主题时不强行覆盖。
-    if (themeId === "forest") setThemeId("amber");
-  }, [themeId, setThemeId]);
 
   return (
     <div className="home home--showroom">

@@ -1,7 +1,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useState } from "react";
 
 export const PAGE_THEME_STORAGE_KEY = "sy-me.page-theme.v1";
-export const DEFAULT_PAGE_THEME_ID = "forest";
+export const DEFAULT_PAGE_THEME_ID = "amber";
 export const DEFAULT_PAGE_DENSITY = "standard";
 
 export const PAGE_THEME_COLOR_FIELDS = [
@@ -18,7 +18,7 @@ export const PAGE_THEMES = [
   {
     id: "forest",
     label: "森林作业",
-    description: "当前默认主题，适合整机装配与日常工作流。",
+    description: "绿色工作流主题，适合整机装配与日常调试。",
     accent: "#9ee4b8",
     accentStrong: "#4fc483",
     pageBackground: "#08100f",
@@ -33,7 +33,7 @@ export const PAGE_THEMES = [
   {
     id: "amber",
     label: "麦田金",
-    description: "暖金与深棕的展示主题，适合产品主视觉。",
+    description: "默认展示主题，暖金与深棕的产品主视觉。",
     accent: "#f2c26b",
     accentStrong: "#d89436",
     pageBackground: "#15100b",
