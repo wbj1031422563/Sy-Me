@@ -40,6 +40,8 @@ function sanitize(raw) {
       ? raw.defaultQualityTier
       : "auto",
     disableAdaptiveLod: raw.disableAdaptiveLod === true,
+    // 管理痕迹（不参与 UI 展示契约）透传，供基线合并判断"本机是否有显式配置"
+    ...(typeof raw.updatedAt === "string" && raw.updatedAt.length <= 40 ? { updatedAt: raw.updatedAt } : {}),
   };
 }
 
@@ -81,6 +83,52 @@ export function writeAdminConfig(patch = {}) {
 export function subscribeAdminConfig(listener) {
   LISTENERS.add(listener);
   return () => LISTENERS.delete(listener);
+}
+
+/**
+ * 服务端基线：public/admin-config.json（可选，404 时静默跳过）。
+ *
+ * 用途：交付机上把"停用哪些 Demo、默认主题、画质档"作为文件随构建分发，
+ * 多台设备无需逐台手动设置。合并规则——远端只填本地未设置的键，
+ * 管理员在本机的显式修改（含"恢复默认"）优先于基线。
+ */
+const REMOTE_BASELINE_URL = "/admin-config.json";
+let baselineLoaded = false;
+
+export async function loadAdminBaseline(fetchImpl = fetch) {
+  if (baselineLoaded || typeof localStorage === "undefined") return readAdminConfig();
+  baselineLoaded = true;
+  try {
+    const response = await fetchImpl(REMOTE_BASELINE_URL, { cache: "no-cache" });
+    if (!response.ok) return readAdminConfig();
+    const raw = await response.json();
+    const baseline = sanitize(raw);
+    const local = readAdminConfig();
+    // 本地存在"管理痕迹"（updatedAt）则本机配置优先，否则整份基线作为初始值
+    const hasLocalEdits = Boolean(local.updatedAt);
+    const merged = hasLocalEdits
+      ? {
+        ...local,
+        disabledEntries: local.disabledEntries.length ? local.disabledEntries : baseline.disabledEntries,
+        defaultThemeId: local.defaultThemeId ?? baseline.defaultThemeId,
+        defaultQualityTier: local.defaultQualityTier !== "auto" ? local.defaultQualityTier : baseline.defaultQualityTier,
+        disableAdaptiveLod: local.disableAdaptiveLod || baseline.disableAdaptiveLod,
+      }
+      : baseline;
+    const changed = JSON.stringify(merged) !== JSON.stringify(local);
+    if (changed) {
+      try {
+        localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify({ ...merged, updatedAt: new Date().toISOString() }));
+        snapshotCache = null; // 下次 getSnapshot 重建
+        LISTENERS.forEach((listener) => {
+          try { listener(readAdminConfig()); } catch { /* 单个订阅者异常不扩散 */ }
+        });
+      } catch { /* 存储不可写时基线只对本会话生效 */ }
+    }
+  } catch {
+    // 基线文件不存在或格式错误：完全无感，走本地配置。
+  }
+  return readAdminConfig();
 }
 
 /** 条目是否被管理员停用 */

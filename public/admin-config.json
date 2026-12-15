@@ -1,0 +1,7 @@
+{
+  "_comment": "管理中枢服务端基线：此文件随构建分发到所有设备。删除不需要的键即可只下发部分配置；整份删除本文件则完全走各设备本地配置。合并规则：设备上管理员已显式配置过（管理中枢改过任何项）则本机优先，否则本文件为初始值。",
+  "disabledEntries": [],
+  "defaultThemeId": null,
+  "defaultQualityTier": "auto",
+  "disableAdaptiveLod": false
+}

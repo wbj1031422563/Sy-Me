@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import {
   readAdminConfig,
@@ -60,6 +60,16 @@ export default function AdminPage() {
   const { themeId, setThemeId } = usePageTheme();
   const entries = useMemo(() => listShowroomEntries(), []);
   const [savedFlash, setSavedFlash] = useState("");
+  // 探测服务端基线是否在站点上存在（仅展示状态，合并逻辑在 loadAdminBaseline）
+  const [baselineActive, setBaselineActive] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch("/admin-config.json", { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((raw) => { if (alive && raw && typeof raw === "object") setBaselineActive(true); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   const update = (patch, flash = "已保存") => {
     writeAdminConfig(patch);
@@ -207,7 +217,10 @@ export default function AdminPage() {
       </AdminSection>
 
       <div className="studio-admin-footer">
-        <span>最近保存 {formatDate(config.updatedAt)} · 配置保存在本机浏览器（sy-me.admin-config.v1）</span>
+        <span>
+          最近保存 {formatDate(config.updatedAt)} · 配置保存在本机浏览器（sy-me.admin-config.v1）
+          · 服务端基线 public/admin-config.json{baselineActive ? " 已合并生效" : " 未检测到（或与本机一致）"}
+        </span>
         <Link to="/studio/diagnostics">打开诊断中心</Link>
       </div>
     </div>
