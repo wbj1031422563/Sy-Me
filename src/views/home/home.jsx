@@ -7,6 +7,7 @@ import { PRODUCT_ROUTES } from "../../navigation/product-navigation.js";
 import { readWorkspaceSession } from "../../navigation/workspace-session.js";
 import { readMyShowroom } from "../../navigation/my-showroom.js";
 import { listShowroomEntries } from "../../scenes/showroom-catalog.js";
+import { filterEnabledEntries, readAdminConfig } from "../../navigation/admin-config.js";
 import { HeroSpecPanel } from "./components/HeroSpecPanel.jsx";
 import { CatalogCard } from "./components/CatalogCard.jsx";
 
@@ -34,7 +35,10 @@ const WORKFLOW_STEPS = [
 function Home() {
   const [resumeSession] = useState(() => readWorkspaceSession());
   const [myShowroom] = useState(() => readMyShowroom());
-  const catalogEntries = listShowroomEntries().filter((entry) => entry.route);
+  const catalogEntries = filterEnabledEntries(
+    listShowroomEntries().filter((entry) => entry.route),
+    readAdminConfig()
+  );
   const featuredEntry = catalogEntries.find((entry) => entry.featured);
   const useMyShowroom = myShowroom?.mode === "mine" && myShowroom?.modelName;
 

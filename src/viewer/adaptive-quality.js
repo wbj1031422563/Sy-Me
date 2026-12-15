@@ -1,3 +1,5 @@
+import { readAdminConfig } from "../navigation/admin-config.js";
+
 export const QUALITY_TIER_LABELS = Object.freeze({
   high: "高质量",
   balanced: "平衡优化",
@@ -15,6 +17,14 @@ export function getInitialQualityTier(scene, navigatorLike = globalThis.navigato
   if (requested === "performance" || requested === "balanced" || requested === "high") {
     return requested;
   }
+
+  // 管理中枢的站点级画质策略：固定档覆盖硬件探测。
+  try {
+    const adminTier = readAdminConfig().defaultQualityTier;
+    if (adminTier === "performance" || adminTier === "balanced" || adminTier === "high") {
+      return adminTier;
+    }
+  } catch { /* 存储异常时继续走硬件探测 */ }
 
   const deviceMemory = Number(navigatorLike?.deviceMemory);
   const hardwareConcurrency = Number(navigatorLike?.hardwareConcurrency);
@@ -72,6 +82,10 @@ export function nextQualityTier(currentTier, stats, counters = { down: 0, up: 0 
  * 非破坏式 —— 调用方每次从原始 scene 重算，升档后自动回到 L1。
  */
 export function resolveModelLodUrl(model, { tier = "high", adaptive = true } = {}) {
+  // 管理中枢禁用 L2 切换时，任何档位都保持原始高模。
+  try {
+    if (readAdminConfig().disableAdaptiveLod) return model?.url;
+  } catch { /* 存储异常时按原有策略 */ }
   if (adaptive && tier === "performance" && model?.lodL2Url) return model.lodL2Url;
   return model?.url;
 }

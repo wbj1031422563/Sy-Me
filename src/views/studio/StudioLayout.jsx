@@ -10,6 +10,7 @@ const PAGE_META = {
   "/studio/scenes": { eyebrow: "SCENE LIBRARY", title: "场景库" },
   "/studio/assets": { eyebrow: "ASSET CATALOG", title: "资产目录" },
   "/studio/diagnostics": { eyebrow: "DIAGNOSTICS", title: "诊断中心" },
+  "/studio/admin": { eyebrow: "ADMIN CONSOLE", title: "管理中枢" },
 };
 
 export default function StudioLayout() {

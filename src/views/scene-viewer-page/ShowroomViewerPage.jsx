@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import SceneViewer from "../../viewer/SceneViewer.jsx";
 import { resolveShowroomEntry } from "../../scenes/showroom-catalog.js";
+import { isEntryDisabled } from "../../navigation/admin-config.js";
 import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
 import HarvesterPage from "./harvester-page.jsx";
 import WarehouseViewerPage from "./WarehouseViewerPage.jsx";
@@ -32,6 +33,11 @@ export default function ShowroomViewerPage() {
       detail: "本地展厅场景",
     });
   }, [entry, kind, scene, sceneId]);
+
+  // 管理中枢停用的条目：路由直接回门户，避免重资产 Demo 被直链唤醒。
+  if (sceneId && isEntryDisabled(sceneId)) {
+    return <Navigate to="/" replace />;
+  }
 
   if (kind === "harvester") {
     return <HarvesterPage />;

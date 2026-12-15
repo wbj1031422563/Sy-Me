@@ -1,0 +1,168 @@
+.studio-admin-page {
+  display: grid;
+  gap: 34px;
+}
+
+/* 复用诊断页 hero；条目计数色由 is-* 决定，沿用 health 样式 */
+
+.studio-admin-section {
+  display: grid;
+  gap: 16px;
+}
+
+.studio-section-heading h3 i {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 10px;
+  border: 1px solid var(--page-border);
+  border-radius: 7px;
+  color: var(--page-accent);
+  font-size: 10px;
+  font-style: normal;
+}
+
+/* ---- 01 条目启停 ---- */
+
+.studio-admin-entry-list {
+  display: grid;
+  gap: 10px;
+}
+
+.studio-admin-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--page-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--page-surface) 82%, transparent);
+  transition: opacity .18s ease, border-color .18s ease;
+}
+
+.studio-admin-entry.is-off { opacity: .55; }
+.studio-admin-entry.is-on { border-color: color-mix(in srgb, var(--page-accent) 34%, var(--page-border)); }
+
+.studio-admin-entry-copy { display: grid; gap: 3px; min-width: 0; }
+.studio-admin-entry-copy strong { font-size: 13px; color: var(--page-text); }
+.studio-admin-entry-copy small { color: var(--page-muted); font-size: 11px; }
+.studio-admin-entry-meta {
+  color: var(--page-muted);
+  font-size: 10px;
+  letter-spacing: .04em;
+  opacity: .8;
+}
+
+.studio-admin-switch {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  border-radius: 9px;
+  border: 1px solid var(--page-border);
+  background: transparent;
+  color: var(--page-text);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all .18s ease;
+}
+
+.studio-admin-switch.is-on {
+  border-color: color-mix(in srgb, var(--page-accent) 55%, transparent);
+  color: var(--page-accent);
+  background: color-mix(in srgb, var(--page-accent) 10%, transparent);
+}
+
+.studio-admin-switch.is-off { color: var(--page-muted); }
+.studio-admin-switch:hover { border-color: var(--page-accent); }
+
+/* ---- 02/03 选项卡 ---- */
+
+.studio-admin-option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.studio-admin-option {
+  display: grid;
+  gap: 5px;
+  padding: 13px 14px;
+  text-align: left;
+  border: 1px solid var(--page-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--page-surface) 72%, transparent);
+  color: var(--page-text);
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease;
+}
+
+.studio-admin-option strong { font-size: 12px; }
+.studio-admin-option small { color: var(--page-muted); font-size: 10px; line-height: 1.5; }
+.studio-admin-option:hover { border-color: var(--page-accent); }
+
+.studio-admin-option.is-on {
+  border-color: var(--page-accent);
+  background: color-mix(in srgb, var(--page-accent) 9%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--page-accent) 35%, transparent);
+}
+
+.studio-admin-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--page-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.studio-admin-checkbox input { accent-color: var(--page-accent); }
+
+/* ---- 04 资产表 ---- */
+
+.studio-admin-asset-table {
+  display: grid;
+  gap: 7px;
+}
+
+.studio-admin-asset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 72px minmax(0, 1.6fr);
+  gap: 14px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px solid var(--page-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--page-surface) 62%, transparent);
+}
+
+.studio-admin-asset-row code {
+  color: var(--page-text);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-admin-asset-row strong { color: var(--page-accent); font-size: 11px; }
+.studio-admin-asset-row small { color: var(--page-muted); font-size: 10px; line-height: 1.5; }
+
+.studio-admin-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 6px;
+  border-top: 1px solid var(--page-border);
+  color: var(--page-muted);
+  font-size: 10px;
+}
+
+.studio-admin-footer a { color: var(--page-accent); text-decoration: none; }
+.studio-admin-footer a:hover { text-decoration: underline; }
+
+@media (max-width: 720px) {
+  .studio-admin-asset-row { grid-template-columns: 1fr; gap: 4px; }
+  .studio-admin-entry { flex-direction: column; align-items: stretch; }
+  .studio-admin-footer { flex-direction: column; align-items: flex-start; }
+}

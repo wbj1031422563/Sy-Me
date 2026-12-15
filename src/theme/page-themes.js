@@ -1,8 +1,20 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useState } from "react";
+import { readAdminConfig } from "../navigation/admin-config.js";
 
 export const PAGE_THEME_STORAGE_KEY = "sy-me.page-theme.v1";
 export const DEFAULT_PAGE_THEME_ID = "amber";
 export const DEFAULT_PAGE_DENSITY = "standard";
+
+/** 站点默认主题：管理中枢设置后覆盖内置默认（用户已自选则不覆盖）。 */
+function resolveBuiltinDefaultThemeId() {
+  try {
+    const adminDefault = readAdminConfig().defaultThemeId;
+    if (adminDefault && PAGE_THEMES.some((theme) => theme.id === adminDefault)) {
+      return adminDefault;
+    }
+  } catch { /* 循环依赖或存储异常时回退内置默认 */ }
+  return DEFAULT_PAGE_THEME_ID;
+}
 
 export const PAGE_THEME_COLOR_FIELDS = [
   { key: "accent", label: "强调色", description: "按钮、导航、选中状态" },
@@ -142,7 +154,7 @@ export function PageThemeProvider({ children }) {
   const [themeId, setThemeId] = useState(() => (
     PAGE_THEMES.some((theme) => theme.id === stored.themeId)
       ? stored.themeId
-      : DEFAULT_PAGE_THEME_ID
+      : resolveBuiltinDefaultThemeId()
   ));
   const [customAccent, setCustomAccent] = useState(() => (
     isValidColor(stored.customAccent) ? stored.customAccent : null

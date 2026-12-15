@@ -10,6 +10,7 @@ export const PRODUCT_ROUTES = {
   scenes: "/studio/scenes",
   assets: "/studio/assets",
   diagnostics: "/studio/diagnostics",
+  admin: "/studio/admin",
   workbench: "/tools/asset-workbench",
   showroom: "/viewer/harvester",
   warehouse: "/viewer/warehouse",
@@ -19,6 +20,7 @@ export const STUDIO_NAV_ITEMS = [
   { to: PRODUCT_ROUTES.workspace, label: "工作区总览", icon: "⌂", end: true },
   { to: PRODUCT_ROUTES.scenes, label: "场景库", icon: "▦" },
   { to: PRODUCT_ROUTES.assets, label: "资产目录", icon: "◇" },
+  { to: PRODUCT_ROUTES.admin, label: "管理中枢", icon: "⚙" },
 ];
 
 export const PORTAL_NAV_ITEMS = [

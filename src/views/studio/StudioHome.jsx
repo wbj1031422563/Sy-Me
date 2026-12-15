@@ -2,13 +2,14 @@ import { Link } from "react-router-dom";
 import { VISUAL_PRESETS } from "../../features/asset-workbench/visual-presets.js";
 import { listShowroomEntries } from "../../scenes/showroom-catalog.js";
 import { listShowcaseLibrary } from "../../features/asset-workbench/showcase-library.js";
+import { filterEnabledEntries, readAdminConfig } from "../../navigation/admin-config.js";
 import { PRODUCT_ROUTES } from "../../navigation/product-navigation.js";
 
 function buildStudioStats() {
-  const catalog = listShowroomEntries();
+  const catalog = filterEnabledEntries(listShowroomEntries(), readAdminConfig());
   const localShowcases = listShowcaseLibrary();
   return [
-    { label: "展厅条目", value: String(catalog.length).padStart(2, "0"), hint: "注册表可用" },
+    { label: "展厅条目", value: String(catalog.length).padStart(2, "0"), hint: "当前启用" },
     { label: "本地方案", value: String(localShowcases.length).padStart(2, "0"), hint: "浏览器已保存" },
     { label: "视觉预设", value: String(VISUAL_PRESETS.length).padStart(2, "0"), hint: "可直接应用" },
     { label: "Schema", value: "v2", hint: "迁移已启用" },

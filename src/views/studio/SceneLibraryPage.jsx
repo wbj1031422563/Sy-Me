@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { listShowroomEntries } from "../../scenes/showroom-catalog.js";
+import { filterEnabledEntries, readAdminConfig } from "../../navigation/admin-config.js";
 import { listShowcaseLibrary } from "../../features/asset-workbench/showcase-library.js";
 import "./scene-library.less";
 
@@ -36,7 +37,7 @@ const FILTERS = [
 ];
 
 function buildLibraryScenes() {
-  const catalogExtras = listShowroomEntries()
+  const catalogExtras = filterEnabledEntries(listShowroomEntries(), readAdminConfig())
     .filter((entry) => entry.id !== "harvester")
     .map((entry) => ({
       id: entry.id,
