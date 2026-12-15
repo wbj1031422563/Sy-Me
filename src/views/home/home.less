@@ -60,12 +60,20 @@
   position: relative;
   width: min(1180px, calc(100% - 44px));
   margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  gap: var(--space-7);
+  align-items: center;
+  padding: var(--space-8) 0 var(--space-7);
+  box-sizing: border-box;
+}
+
+.home-hero-copy {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-8) 0 var(--space-7);
-  box-sizing: border-box;
+  min-width: 0;
 }
 
 .home-hero-glow {
@@ -118,6 +126,72 @@
   color: var(--page-muted);
   font-size: var(--font-2);
   line-height: var(--line-loose);
+}
+
+/* ---- Hero 右侧机器铭牌 ---- */
+
+.home-hero-spec {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid color-mix(in srgb, var(--page-accent) 30%, var(--page-border));
+  border-radius: var(--radius-1);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--page-accent) 7%, transparent), transparent 52%),
+    color-mix(in srgb, var(--page-surface) 92%, transparent);
+  box-shadow: var(--elev-2);
+}
+
+.home-hero-spec-head {
+  display: grid;
+  gap: 4px;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--page-border);
+
+  strong {
+    font-size: var(--font-3);
+    font-weight: 600;
+  }
+}
+
+.home-hero-spec-kicker {
+  color: var(--page-accent);
+  font-size: var(--font-0);
+  letter-spacing: 0.16em;
+}
+
+.home-hero-spec-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+
+  div {
+    display: grid;
+    gap: 2px;
+  }
+
+  dt {
+    color: var(--page-muted);
+    font-size: var(--font-0);
+    letter-spacing: 0.08em;
+  }
+
+  dd {
+    margin: 0;
+    font-size: var(--font-2);
+    font-weight: 600;
+  }
+}
+
+.home-hero-spec-note {
+  margin: 0;
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--page-border);
+  color: var(--page-muted);
+  font-size: var(--font-0);
+  letter-spacing: 0.06em;
 }
 
 /* ---- Hero 动作区 ---- */
@@ -501,6 +575,15 @@
     }
   }
 
+  .home-hero {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+  }
+
+  .home-hero-spec {
+    order: 2;
+  }
+
   .home-hero,
   .home-catalog,
   .home-workflow,
@@ -523,5 +606,25 @@
   .home-footer {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* ---- 可达性：键盘焦点可见 + 动画尊重系统设置 ---- */
+
+.home a:focus-visible,
+.home button:focus-visible {
+  outline: 2px solid var(--page-accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home *,
+  .home *::before,
+  .home *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
