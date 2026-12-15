@@ -35,6 +35,16 @@ const HEAVY_ASSETS = [
   { path: "/chinaTrain.json", size: "1.9 MB", note: "赛博地图交通数据" },
 ];
 
+/** manifest 扫描结果没有消费方信息，这里按路径补齐展示 */
+const ASSET_CONSUMERS = {
+  "/model": "收获机展厅/汽车展厅/赛博地图按需加载",
+  "/envMap": "环境贴图，展厅加载时拉取",
+  "/texture": "通用贴图",
+  "/img": "页面图片与目录封面",
+  "/chinaTrain.json": "赛博地图交通数据",
+  "/draco": "GLB 解码器（Draco 压缩）",
+};
+
 function formatDate(value) {
   if (!value) return "尚未保存";
   const date = new Date(value);
@@ -71,8 +81,21 @@ export default function AdminPage() {
       .catch(() => {});
     return () => { alive = false; };
   }, []);
-  // 本地方案（工作台导出）：钉选进目录的能力；savedFlash 变化时重读列表
+  // 本地方案（工作台导出）：钉选进目录的能力；savedFlash 充当"钉选操作刚发生"的信号触发重读
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- listShowcaseLibrary 读 localStorage，无响应式来源
   const localPlans = useMemo(() => listShowcaseLibrary(), [savedFlash]);
+  // 构建时扫描的重资产清单（vite buildStart 生成）；失败退回手写 HEAVY_ASSETS
+  const [scannedAssets, setScannedAssets] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/heavy-assets.manifest.json", { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (alive && data && Array.isArray(data.assets) && data.assets.length) setScannedAssets(data);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const togglePinned = (id, pinned) => {
     setShowcaseEntryPinned(id, pinned);
     setSavedFlash(pinned ? "已钉选进展厅目录" : "已移出展厅目录");
@@ -214,14 +237,22 @@ export default function AdminPage() {
         detail="public/ 下体量大头与消费方。标记「Demo 专用」的目录在对应条目停用后不会被加载。"
       >
         <div className="studio-admin-asset-table" role="table">
-          {HEAVY_ASSETS.map((asset) => (
+          {(scannedAssets?.assets || HEAVY_ASSETS).map((asset) => (
             <div key={asset.path} className="studio-admin-asset-row" role="row">
               <code role="cell">{asset.path}</code>
               <strong role="cell">{asset.size}</strong>
-              <small role="cell">{asset.note}</small>
+              <small role="cell">
+                {asset.note || ""}
+                {!asset.note && ASSET_CONSUMERS[asset.path] ? ` · ${ASSET_CONSUMERS[asset.path]}` : ""}
+              </small>
             </div>
           ))}
         </div>
+        {scannedAssets && (
+          <small className="studio-admin-asset-source">
+            构建时扫描生成（public/heavy-assets.manifest.json，生成于 {formatDate(scannedAssets.generatedAt)}）
+          </small>
+        )}
       </AdminSection>
 
       <AdminSection

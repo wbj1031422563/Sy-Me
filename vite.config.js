@@ -10,15 +10,34 @@ import { defineConfig } from 'vite'
 import glsl from "vite-plugin-glsl";
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'url';
 
 // 将 import.meta.url 转换为文件路径
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+/**
+ * 构建时自动扫描 public/ 生成重资产清单（管理中枢 04 分区读取）。
+ * 失败不阻断构建（清单属于便利信息，可手动 node scripts/scan-heavy-assets.mjs 补）。
+ */
+function scanHeavyAssetsPlugin() {
+  return {
+    name: 'scan-heavy-assets',
+    buildStart() {
+      try {
+        execFileSync(process.execPath, ['scripts/scan-heavy-assets.mjs'], { stdio: 'inherit' });
+      } catch (error) {
+        console.warn('[heavy-assets] 扫描失败，管理页将退回手写清单:', String(error).slice(0, 120));
+      }
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   publicDir: "./public/",
+  plugins: [react(), glsl(), scanHeavyAssetsPlugin()],
   build:
   {
       outDir: '../dist',
@@ -51,5 +70,4 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src')
     }
   },
-  plugins: [react(), glsl()],
 })
