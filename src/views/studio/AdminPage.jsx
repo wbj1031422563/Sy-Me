@@ -6,6 +6,7 @@ import {
   subscribeAdminConfig,
 } from "../../navigation/admin-config.js";
 import { listShowroomEntries } from "../../scenes/showroom-catalog.js";
+import { listShowcaseLibrary, setShowcaseEntryPinned } from "../../features/asset-workbench/showcase-library.js";
 import { PAGE_THEMES, usePageTheme } from "../../theme/page-themes.js";
 import "./admin.less";
 
@@ -70,6 +71,13 @@ export default function AdminPage() {
       .catch(() => {});
     return () => { alive = false; };
   }, []);
+  // 本地方案（工作台导出）：钉选进目录的能力；savedFlash 变化时重读列表
+  const localPlans = useMemo(() => listShowcaseLibrary(), [savedFlash]);
+  const togglePinned = (id, pinned) => {
+    setShowcaseEntryPinned(id, pinned);
+    setSavedFlash(pinned ? "已钉选进展厅目录" : "已移出展厅目录");
+    window.setTimeout(() => setSavedFlash(""), 1800);
+  };
 
   const update = (patch, flash = "已保存") => {
     writeAdminConfig(patch);
@@ -214,6 +222,38 @@ export default function AdminPage() {
             </div>
           ))}
         </div>
+      </AdminSection>
+
+      <AdminSection
+        index="05"
+        kicker="LOCAL PLANS"
+        title="本地方案目录"
+        detail="资产工作台导出的展厅方案。钉选后出现在首页目录与场景库，作为常驻条目，可随 01 分区统一停用。"
+      >
+        {localPlans.length === 0 ? (
+          <div className="studio-admin-empty">暂无工作台导出的本地方案。</div>
+        ) : (
+          <div className="studio-admin-entry-list">
+            {localPlans.map((plan) => (
+              <article key={plan.id} className={`studio-admin-entry is-${plan.pinned ? "on" : "off"}`}>
+                <div className="studio-admin-entry-copy">
+                  <strong>{plan.title}</strong>
+                  <span className="studio-admin-entry-meta">
+                    /viewer/{plan.id} · 保存于 {formatDate(plan.savedAt)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`studio-admin-switch is-${plan.pinned ? "on" : "off"}`}
+                  onClick={() => togglePinned(plan.id, !plan.pinned)}
+                  aria-pressed={plan.pinned}
+                >
+                  {plan.pinned ? "已钉选" : "未钉选"}
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
       </AdminSection>
 
       <div className="studio-admin-footer">

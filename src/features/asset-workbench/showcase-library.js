@@ -28,6 +28,7 @@ export function saveShowcaseLibraryEntry(entry) {
     throw new Error("展厅方案需要 id 与 scene");
   }
   const list = listShowcaseLibrary().filter((item) => item.id !== entry.id);
+  const previous = getShowcaseLibraryEntry(entry.id);
   const next = [
     {
       id: entry.id,
@@ -36,11 +37,21 @@ export function saveShowcaseLibraryEntry(entry) {
       status: "本地方案",
       detail: entry.detail || "工作台导出 · 热点 / 巡演",
       savedAt: entry.savedAt || new Date().toISOString(),
+      // 钉选状态跨保存保留：管理中枢把方案钉进目录后，重新导出不丢标记
+      pinned: entry.pinned ?? previous?.pinned ?? false,
       scene: entry.scene,
       to: entry.to || `/viewer/${entry.id}`,
     },
     ...list,
   ];
+  localStorage.setItem(SHOWCASE_LIBRARY_STORAGE_KEY, JSON.stringify(next));
+  return next;
+}
+
+/** 管理中枢：把本地方案钉进/移出展厅目录（并集过滤走 admin-config 的条目 id） */
+export function setShowcaseEntryPinned(id, pinned) {
+  const list = listShowcaseLibrary();
+  const next = list.map((item) => (item.id === id ? { ...item, pinned: pinned === true } : item));
   localStorage.setItem(SHOWCASE_LIBRARY_STORAGE_KEY, JSON.stringify(next));
   return next;
 }

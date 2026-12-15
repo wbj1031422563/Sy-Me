@@ -6,7 +6,7 @@ import {
   createHarvesterAssemblyScene,
 } from "./presets/harvester-preset.js";
 import { createWarehouseScene } from "./presets/warehouse-preset.js";
-import { getShowcaseLibraryEntry } from "../features/asset-workbench/showcase-library.js";
+import { getShowcaseLibraryEntry, listShowcaseLibrary } from "../features/asset-workbench/showcase-library.js";
 
 export const SHOWROOM_CATALOG = [
   {
@@ -107,8 +107,27 @@ export function resolveShowroomEntry(sceneId) {
   return { kind: "missing", entry: null, scene: null };
 }
 
+/**
+ * 展厅目录 = 内置条目 + 已钉选的本地方案（工作台导出）。
+ * 钉选状态存 showcase-library 条目上（pinned: true），管理中枢可切换。
+ */
 export function listShowroomEntries() {
-  return SHOWROOM_CATALOG.slice();
+  const pinned = listShowcaseLibrary()
+    .filter((item) => item.pinned && item.scene)
+    .map((item) => ({
+      id: item.id,
+      title: item.title,
+      subtitle: item.detail || "本地方案 · 工作台导出",
+      category: "本地方案",
+      tags: ["showcase", "local-plan"],
+      featured: false,
+      viewer: "scene",
+      route: item.to || `/viewer/${item.id}`,
+      cover: "/img/banner2.jpg",
+      createScene: null, // 由 resolveShowroomEntry 走 saved 分支
+      localPlan: true,
+    }));
+  return [...SHOWROOM_CATALOG, ...pinned];
 }
 
 export function getShowroomEntry(sceneId) {
