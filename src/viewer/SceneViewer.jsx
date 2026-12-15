@@ -2170,7 +2170,7 @@ export default function SceneViewer({
           <header className="scene-viewer-header">
             <div className="scene-viewer-header-content">
               <div className="scene-viewer-header-copy">
-                {isShowcase && <span className="scene-viewer-brand-mark">SY·ME</span>}
+                {isShowcase && <span className="scene-viewer-brand-mark">AGRI·VISTA</span>}
                 <h2>{normalizedScene.title}</h2>
               </div>
               {uiFlags.themeControl && (

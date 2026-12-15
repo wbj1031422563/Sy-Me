@@ -14,7 +14,7 @@ export default function BackdropExtension({ config }) {
   const y = params.y ?? height / 2;
   const distance = params.distance ?? -14;
   const color = params.color || "#12151a";
-  const logoText = params.logoText || "SY·ME";
+  const logoText = params.logoText || "AGRI·VISTA";
   const logoColor = params.logoColor || "#f2c26b";
   const accentColor = params.accentColor || logoColor;
   const centerX = params.center?.[0] ?? 2.2;

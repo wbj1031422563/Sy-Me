@@ -108,7 +108,7 @@ function ShowroomChrome({
 
       <header className="harvester-showroom-brand">
         <div>
-          <span className="harvester-showroom-brand-mark">SY·ME</span>
+          <span className="harvester-showroom-brand-mark">AGRI·VISTA</span>
           <strong>{scene?.title || "收获机展厅"}</strong>
           <small>{assetLabel}{hasMeshAlternatives ? meshDetail === "light" ? " · 轻量网格" : " · 标准网格" : ""}</small>
           {loadStatusText && (

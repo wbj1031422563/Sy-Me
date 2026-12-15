@@ -9,7 +9,7 @@ export default function NotFoundPage() {
   return (
     <PageShell footer={false}>
       <main className="not-found-page">
-        <span className="not-found-mark">SY·ME / 404</span>
+        <span className="not-found-mark">机汇 / 404</span>
         <h1>这个入口还没有接入</h1>
         <p>地址 <code>{location.pathname}</code> 暂无对应页面。可以从统一工作区继续，系统会把你带到正确的功能入口。</p>
         <div className="not-found-actions">

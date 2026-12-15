@@ -12,11 +12,11 @@ export function ProductNavigation({ className = "" }) {
 
   return (
     <header className={navClassName}>
-      <Link className="product-navigation-brand" to={PRODUCT_ROUTES.portal} aria-label="返回 SY·ME 门户">
-        <span className="product-navigation-mark">SY</span>
+      <Link className="product-navigation-brand" to={PRODUCT_ROUTES.portal} aria-label="返回机汇门户">
+        <span className="product-navigation-mark">机</span>
         <span>
-          <strong>SY·ME</strong>
-          <small>MODEL SHOWROOM</small>
+          <strong>AGRI·VISTA</strong>
+          <small>机汇数字展厅</small>
         </span>
       </Link>
       <nav className="product-navigation-links" aria-label="系统主导航">

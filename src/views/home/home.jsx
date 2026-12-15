@@ -132,7 +132,7 @@ function Home() {
       </main>
 
       <footer className="home-footer">
-        <span className="home-footer-brand">SY·ME MODEL SHOWROOM</span>
+        <span className="home-footer-brand">AGRI·VISTA DIGITAL SHOWROOM · 机汇数字展厅</span>
         <nav aria-label="页脚导航">
           <Link to={PRODUCT_ROUTES.portal}>门户</Link>
           <span aria-hidden="true">/</span>

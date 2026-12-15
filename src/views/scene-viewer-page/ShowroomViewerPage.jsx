@@ -56,7 +56,7 @@ export default function ShowroomViewerPage() {
   if (kind === "stale" && scene) {
     return (
       <main className="harvester-showcase-landing">
-        <div className="harvester-showcase-landing-mark">SY·ME</div>
+        <div className="harvester-showcase-landing-mark">AGRI·VISTA</div>
         <h1>本地模型需要重新选择</h1>
         <p>方案“{scene.title || sceneId}”的镜头、热点和视觉配置仍然保留，但浏览器刷新后本地文件句柄已失效。</p>
         <div className="harvester-showcase-landing-actions">
@@ -78,7 +78,7 @@ export default function ShowroomViewerPage() {
   if (kind === "missing" || !scene) {
     return (
       <main className="harvester-showcase-landing">
-        <div className="harvester-showcase-landing-mark">SY·ME</div>
+        <div className="harvester-showcase-landing-mark">AGRI·VISTA</div>
         <h1>未找到展厅场景</h1>
         <p>场景标识「{sceneId}」不在注册表，也没有对应的本地方案。</p>
         <div className="harvester-showcase-landing-actions">
@@ -99,7 +99,7 @@ export default function ShowroomViewerPage() {
       <div className="harvester-showroom-chrome">
         <header className="harvester-showroom-brand">
           <div>
-            <span className="harvester-showroom-brand-mark">SY·ME</span>
+            <span className="harvester-showroom-brand-mark">AGRI·VISTA</span>
             <strong>{scene.title || sceneId}</strong>
             <small>展厅方案 · {sceneId}</small>
           </div>

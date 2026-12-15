@@ -29,10 +29,10 @@ export default function StudioLayout() {
     <div className="studio-shell">
       <aside className="studio-sidebar">
         <div className="studio-brand">
-          <span className="studio-brand-mark">SY</span>
+          <span className="studio-brand-mark">机</span>
           <div>
-            <strong>SY·ME</strong>
-            <small>MODEL SHOWROOM</small>
+            <strong>AGRI·VISTA</strong>
+            <small>机汇数字展厅</small>
           </div>
         </div>
 

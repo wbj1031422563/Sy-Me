@@ -22,7 +22,7 @@ export default function StudioHome() {
     <div className="studio-home">
       <section className="studio-hero-panel">
         <div className="studio-hero-copy">
-          <span className="studio-section-kicker">SY·ME SHOWROOM / 2026</span>
+          <span className="studio-section-kicker">AGRI·VISTA SHOWROOM / 2026</span>
           <h2>从模型资产，<br /><em>走向产品展厅。</em></h2>
           <p>先从主推展厅开始；需要替换模型、调整装配或保存方案时，再进入资产工作台。</p>
           <div className="studio-hero-actions">
@@ -35,7 +35,7 @@ export default function StudioHome() {
           <div className="studio-radar-ring ring-two" />
           <div className="studio-radar-line line-horizontal" />
           <div className="studio-radar-line line-vertical" />
-          <div className="studio-radar-core"><span>SY</span></div>
+          <div className="studio-radar-core"><span>机</span></div>
           <small>SCENE<br />GRAPH</small>
         </div>
       </section>

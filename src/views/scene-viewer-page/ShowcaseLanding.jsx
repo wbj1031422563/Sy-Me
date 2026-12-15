@@ -9,7 +9,7 @@ function ShowcaseLanding({ inputRef, status, message, onChoose, onFileChange, on
   return (
     <main className="harvester-showcase-landing">
       <input ref={inputRef} hidden type="file" accept=".glb,.gltf" multiple onChange={onFileChange} />
-      <div className="harvester-showcase-landing-mark">SY·ME</div>
+      <div className="harvester-showcase-landing-mark">AGRI·VISTA</div>
       <span className="studio-section-kicker">MODEL SHOWROOM / HARVESTER</span>
       <h1>收获机产品展厅</h1>
       <p>
