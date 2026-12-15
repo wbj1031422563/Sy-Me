@@ -12,7 +12,7 @@
   .home-product-navigation {
     position: relative;
     z-index: 30;
-    width: min(1180px, calc(100% - 44px));
+    width: ~"min(1180px, calc(100% - 44px))";
     margin: 0 auto;
     border-bottom: 1px solid color-mix(in srgb, var(--page-border) 70%, transparent);
   }
@@ -20,7 +20,7 @@
   /* 移动端：让位给 product-navigation.less 的窄屏宽度规则（same specificity，后加载者胜） */
   @media (max-width: 720px) {
     .home-product-navigation {
-      width: min(100% - 28px, 560px);
+      width: ~"min(100% - 28px, 560px)";
     }
   }
 
@@ -58,7 +58,7 @@
 
 .home-hero {
   position: relative;
-  width: min(1180px, calc(100% - 44px));
+  width: ~"min(1180px, calc(100% - 44px))";
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
@@ -345,7 +345,7 @@
 /* ---- 展厅目录卡片：字符铭牌封面，与主题色联动 ---- */
 
 .home-catalog {
-  width: min(1180px, calc(100% - 44px));
+  width: ~"min(1180px, calc(100% - 44px))";
   margin: 0 auto;
   padding: var(--space-6) 0 var(--space-7);
   box-sizing: border-box;
@@ -463,7 +463,7 @@
 /* ---- 工作流三步 ---- */
 
 .home-workflow {
-  width: min(1180px, calc(100% - 44px));
+  width: ~"min(1180px, calc(100% - 44px))";
   margin: 0 auto;
   padding: var(--space-2) 0 var(--space-8);
   box-sizing: border-box;
@@ -533,7 +533,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  width: min(1180px, calc(100% - 44px));
+  width: ~"min(1180px, calc(100% - 44px))";
   margin: 0 auto;
   padding: var(--space-5) 0;
   border-top: 1px solid color-mix(in srgb, var(--page-border) 70%, transparent);
@@ -569,9 +569,12 @@
 
 @media (max-width: 860px) {
   .home {
+    /* 窄屏 nav 换成两行，绝对定位的主题按钮会压住右上角"资产工作台"卡，
+       改为静态流式排在 nav 与 hero 之间，右对齐 */
     .home-page-theme-control {
-      top: var(--space-6);
-      right: var(--space-4);
+      position: static;
+      align-self: flex-end;
+      margin: 0 var(--space-4) var(--space-2);
     }
   }
 
@@ -593,7 +596,7 @@
 
   .home-hero-actions {
     flex-direction: column;
-    width: min(300px, 100%);
+    width: ~"min(300px, 100%)";
   }
 
   .home-cta-primary,

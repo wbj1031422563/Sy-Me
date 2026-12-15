@@ -155,7 +155,7 @@
   > div:first-child {
     display: grid;
     gap: 4px;
-    max-width: min(360px, calc(100vw - 44px));
+    max-width: ~"min(360px, calc(100vw - 44px))";
     padding: 12px 14px;
     border: 1px solid var(--page-border);
     border-radius: 14px;
@@ -238,7 +238,7 @@
   right: 22px;
   display: grid;
   gap: 10px;
-  width: min(220px, calc(100vw - 40px));
+  width: ~"min(220px, calc(100vw - 40px))";
   max-height: calc(100vh - 210px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -725,7 +725,7 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  max-width: min(280px, calc(100vw - 32px));
+  max-width: ~"min(280px, calc(100vw - 32px))";
   padding: 9px 12px;
   border: 1px solid color-mix(in srgb, var(--page-accent) 28%, transparent);
   border-radius: 999px;
@@ -798,7 +798,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 8px 16px;
-  width: min(650px, calc(100% - 32px));
+  width: ~"min(650px, calc(100% - 32px))";
   transform: translate(-50%, calc(100% + 84px));
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--page-accent) 28%, transparent);
@@ -1017,7 +1017,7 @@
 @media (max-width: 780px) {
   .harvester-showcase-landing-actions {
     flex-direction: column;
-    width: min(260px, 100%);
+    width: ~"min(260px, 100%)";
     margin-inline: auto;
   }
 
@@ -1044,7 +1044,7 @@
     top: auto;
     bottom: 60px;
     right: 12px;
-    width: min(180px, calc(100vw - 24px));
+    width: ~"min(180px, calc(100vw - 24px))";
     max-height: calc(100vh - 190px);
   }
 

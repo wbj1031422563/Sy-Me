@@ -35,6 +35,17 @@ export default defineConfig({
         },
       },
   },
+  // less 4 默认 math:"always" 会把 CSS 原生 min()/max()/clamp() 当 less 数学
+  // 函数求值：min(1180px, calc(100% - 44px)) 被编译成固定 1180px，
+  // min(100% - 28px, 560px) 被算成 min(72%, 560px)，响应式全部失效。
+  // parens-division 模式下这些原样透传给浏览器。
+  css: {
+    preprocessorOptions: {
+      less: {
+        math: 'parens-division',
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src')

@@ -146,7 +146,7 @@
   backdrop-filter: blur(10px);
 
   &.is-showcase {
-    max-width: min(1080px, calc(100vw - 32px));
+    max-width: ~"min(1080px, calc(100vw - 32px))";
     flex-wrap: wrap;
     justify-content: center;
     gap: 16px 22px;
@@ -893,7 +893,7 @@
 }
 
 .viewer-hotspot.is-showcase .viewer-hotspot-panel {
-  width: min(280px, 68vw);
+  width: ~"min(280px, 68vw)";
   padding: 14px 16px;
   border-color: color-mix(in srgb, var(--page-accent, #f2c26b) 28%, transparent);
   background: color-mix(in srgb, var(--page-panel, rgba(25, 17, 12, 0.92)) 96%, transparent);
@@ -959,7 +959,7 @@
   left: 22px;
   right: auto;
   top: 92px;
-  width: min(300px, calc(100vw - 220px));
+  width: ~"min(300px, calc(100vw - 220px))";
   border-color: color-mix(in srgb, var(--page-accent, #f2c26b) 28%, transparent);
   background: color-mix(in srgb, var(--page-panel, rgba(20, 16, 12, 0.92)) 94%, transparent);
   color: var(--page-text, #fff4df);
