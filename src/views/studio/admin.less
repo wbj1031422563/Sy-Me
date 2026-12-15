@@ -127,6 +127,58 @@
   opacity: 0.55;
 }
 
+/* ---- 口令门禁 ---- */
+
+.studio-admin-gate {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 460px;
+  margin: 8vh auto 0;
+  padding: 32px 28px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+
+  h2 { margin: 0; font-size: 22px; }
+  p { margin: 0; font-size: 13px; opacity: 0.7; line-height: 1.7; }
+
+  input {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.25);
+    color: inherit;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+
+    &:focus {
+      outline: none;
+      border-color: rgba(var(--page-accent-rgb, 158, 228, 184), 0.6);
+    }
+  }
+
+  small { color: #e08c8c; }
+
+  button {
+    padding: 10px 26px;
+    border: none;
+    border-radius: 8px;
+    background: rgba(var(--page-accent-rgb, 158, 228, 184), 0.85);
+    color: #10241a;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .studio-admin-gate-back {
+    font-size: 12px;
+    opacity: 0.6;
+    text-decoration: none;
+    &:hover { opacity: 0.9; }
+  }
+}
+
 .studio-admin-empty {
   padding: 18px 16px;
   border: 1px dashed rgba(var(--page-border-rgb, 158, 228, 184), 0.3);

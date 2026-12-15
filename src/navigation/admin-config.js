@@ -103,6 +103,10 @@ export async function loadAdminBaseline(fetchImpl = fetch) {
     if (!response.ok) return readAdminConfig();
     const raw = await response.json();
     const baseline = sanitize(raw);
+    // 口令独立于配置合并：只认基线声明，不接受本地覆写（本地存储可被访客篡改）
+    if (typeof raw?.adminPasscode === "string" && raw.adminPasscode.length <= 64) {
+      baselinePasscode = raw.adminPasscode;
+    }
     const local = readAdminConfig();
     // 本地存在"管理痕迹"（updatedAt）则本机配置优先，否则整份基线作为初始值
     const hasLocalEdits = Boolean(local.updatedAt);
@@ -134,6 +138,42 @@ export async function loadAdminBaseline(fetchImpl = fetch) {
 /** 条目是否被管理员停用 */
 export function isEntryDisabled(entryId, config = readAdminConfig()) {
   return config.disabledEntries.includes(entryId);
+}
+
+/* ---- 管理中枢访问控制 ----
+ *
+ * 口令来源优先级：基线文件的 adminPasscode > 开发默认（空 = 免验证）。
+ * 空口令 = 不设防，开发环境零摩擦；交付机上在 admin-config.json 里
+ * 配置 adminPasscode 后，进入管理中枢需输口令（会话内记住一次）。
+ * 口令比对在前端进行——这是防误触的门槛，不是安全边界；
+ * 真正的敏感操作永远不放在浏览器里。
+ */
+const DEV_DEFAULT_PASSCODE = "";
+const SESSION_UNLOCK_KEY = "sy-me.admin-unlocked.v1";
+let baselinePasscode = null; // loadAdminBaseline 抓取，null = 基线未声明
+
+export function getAdminPasscode() {
+  if (typeof window === "undefined") return DEV_DEFAULT_PASSCODE;
+  if (typeof window.__ADMIN_PASSCODE__ === "string") return window.__ADMIN_PASSCODE__;
+  return baselinePasscode ?? DEV_DEFAULT_PASSCODE;
+}
+
+export function isSessionUnlocked() {
+  if (typeof sessionStorage === "undefined") return true;
+  if (!getAdminPasscode()) return true;
+  return sessionStorage.getItem(SESSION_UNLOCK_KEY) === "1";
+}
+
+export function verifyAdminPasscode(input) {
+  const expected = getAdminPasscode();
+  if (!expected) return true;
+  if (typeof input !== "string" || input !== expected) return false;
+  try { sessionStorage.setItem(SESSION_UNLOCK_KEY, "1"); } catch { /* 隐私模式下只对本次渲染生效 */ }
+  return true;
+}
+
+export function lockAdminSession() {
+  try { sessionStorage.removeItem(SESSION_UNLOCK_KEY); } catch { /* 忽略 */ }
 }
 
 /**

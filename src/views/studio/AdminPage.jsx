@@ -4,6 +4,8 @@ import {
   readAdminConfig,
   writeAdminConfig,
   subscribeAdminConfig,
+  isSessionUnlocked,
+  verifyAdminPasscode,
 } from "../../navigation/admin-config.js";
 import { listShowroomEntries } from "../../scenes/showroom-catalog.js";
 import { listShowcaseLibrary, setShowcaseEntryPinned } from "../../features/asset-workbench/showcase-library.js";
@@ -116,6 +118,48 @@ export default function AdminPage() {
   };
 
   const enabledCount = entries.length - config.disabledEntries.length;
+
+  // 口令门禁：基线声明 adminPasscode 且本会话未解锁时，只渲染解锁表单。
+  // 等一拍再判定：loadAdminBaseline 是异步的，直接同步判定会在基线未到时放行。
+  const [unlocked, setUnlocked] = useState(isSessionUnlocked());
+  const [passcodeInput, setPasscodeInput] = useState("");
+  const [passcodeError, setPasscodeError] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setUnlocked(isSessionUnlocked()), 600);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (!unlocked) {
+    const submit = (event) => {
+      event.preventDefault();
+      if (verifyAdminPasscode(passcodeInput)) {
+        setUnlocked(true);
+        setPasscodeError("");
+      } else {
+        setPasscodeError("口令不正确，请重试");
+      }
+    };
+    return (
+      <div className="studio-admin-page">
+        <form className="studio-admin-gate" onSubmit={submit}>
+          <span className="studio-section-kicker">ADMIN CONSOLE</span>
+          <h2>管理中枢已锁定</h2>
+          <p>本站点的管理功能设置了访问口令。输入口令解锁，本会话内只需输入一次。</p>
+          <input
+            type="password"
+            value={passcodeInput}
+            onChange={(event) => { setPasscodeInput(event.target.value); setPasscodeError(""); }}
+            placeholder="管理口令"
+            autoFocus
+            aria-label="管理口令"
+          />
+          {passcodeError && <small role="alert">{passcodeError}</small>}
+          <button type="submit">解锁</button>
+          <Link to="/" className="studio-admin-gate-back">返回门户首页</Link>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="studio-admin-page">
