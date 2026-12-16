@@ -84,6 +84,15 @@ import "./scene-viewer.less";
 if (typeof useGLTF.setMeshoptDecoder === "function") {
   useGLTF.setMeshoptDecoder(MeshoptDecoder);
 }
+// meshopt 解压搬进 worker 池：大件顶点解压（700 万顶点级）原本占主线程
+// 数秒，GLTFLoader 见到 decodeGltfBufferAsync 就走异步，解压期间主线程
+// 可以继续响应。Worker 用 Blob URL 自建，无需打包器特殊配置。
+if (typeof MeshoptDecoder.useWorkers === "function") {
+  const workerCount = Math.max(2, Math.min(4, (Number(navigator.hardwareConcurrency) || 4) - 2));
+  Promise.resolve(MeshoptDecoder.ready)
+    .then(() => MeshoptDecoder.useWorkers(workerCount))
+    .catch(() => { /* 初始化失败回落主线程解码，不影响加载 */ });
+}
 
 // useGLTF 使用全局缓存。工作台频繁替换本地 blob URL 时，如果不在最后一个
 // 使用者卸载后清理缓存，旧模型的解析结果和贴图引用会长期留在内存中。
