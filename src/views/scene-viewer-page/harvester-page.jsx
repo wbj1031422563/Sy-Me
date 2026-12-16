@@ -106,6 +106,10 @@ export default function HarvesterPage() {
   const [explodeLevel, setExplodeLevel] = useState(0);
   const [sideOpen, setSideOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
+  /** 编辑模式：展开后侧栏追加镜头预设/故事线编辑器，直接改当前展台场景 */
+  const [editMode, setEditMode] = useState(false);
+  const [editingShotId, setEditingShotId] = useState(null);
+  const [selectedHotspotId, setSelectedHotspotId] = useState(null);
   const [alignLabel, setAlignLabel] = useState("");
   const [runtimeVersion, setRuntimeVersion] = useState(0);
   const [runtimeSnapshot, setRuntimeSnapshot] = useState({
@@ -581,6 +585,148 @@ export default function HarvesterPage() {
     });
   };
 
+  // ---- 编辑模式（融合页第一块：观看/调整双态）----
+  // 与 AssetWorkbench 的镜头/故事回调同构：immutable patch scene + dispatch runtime。
+  const selectEditingShot = (shotId) => {
+    setEditingShotId(shotId);
+    if (!guide.playableIds.includes(shotId)) return;
+    runtimeRef.current?.dispatch({ type: "autoplay/set", payload: { value: false } });
+    runtimeRef.current?.dispatch({ type: "shot/set", payload: { id: shotId } });
+  };
+
+  const updateEditingShot = (shotId, patchShot) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      const shots = (previous.shots || []).map((shot) => (
+        shot.id === shotId ? { ...shot, ...patchShot } : shot
+      ));
+      return { ...previous, shots };
+    });
+  };
+
+  const addEditingShot = (reference) => {
+    const shots = scene?.shots || [];
+    const existingIds = new Set(shots.map((shot) => shot.id));
+    let index = shots.length + 1;
+    let id = `custom-shot-${index}`;
+    while (existingIds.has(id)) {
+      index += 1;
+      id = `custom-shot-${index}`;
+    }
+    const nextShot = {
+      id,
+      label: `自定义镜头 ${index}`,
+      position: [...(reference?.position || [8, 4, 10])],
+      target: [...(reference?.target || [0, 1, 0])],
+      durationMs: reference?.durationMs ?? 1200,
+    };
+    setScene((previous) => (previous ? { ...previous, shots: [...(previous.shots || []), nextShot] } : previous));
+    setEditingShotId(id);
+    setMessage(`已新增「${nextShot.label}」，可继续编辑位置与观察目标。`);
+  };
+
+  const removeEditingShot = (shotId) => {
+    const shots = scene?.shots || [];
+    if (shots.length <= 1) {
+      setMessage("至少保留一个镜头预设。");
+      return;
+    }
+    const remaining = shots.filter((shot) => shot.id !== shotId);
+    const nextShotId = remaining[0].id;
+    setScene((previous) => (previous ? {
+      ...previous,
+      shots: remaining,
+      camera: { ...previous.camera, defaultShot: previous.camera?.defaultShot === shotId ? nextShotId : previous.camera?.defaultShot },
+    } : previous));
+    setEditingShotId(nextShotId);
+    setMessage("已移除镜头预设。");
+  };
+
+  const updateHotspot = (hotspotId, patchHotspot) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      const hotspots = (previous.hotspots || []).map((spot) => (
+        spot.id === hotspotId ? { ...spot, ...patchHotspot } : spot
+      ));
+      return { ...previous, hotspots };
+    });
+  };
+
+  const addHotspot = () => {
+    const hotspots = scene?.hotspots || [];
+    const existingIds = new Set(hotspots.map((spot) => spot.id));
+    let index = hotspots.length + 1;
+    let id = `hotspot-${index}`;
+    while (existingIds.has(id)) {
+      index += 1;
+      id = `hotspot-${index}`;
+    }
+    const nextHotspot = {
+      id,
+      label: `热点 ${index}`,
+      anchor: "object",
+      offset: [0, 1.6, 0],
+      shotId: scene?.camera?.defaultShot || scene?.shots?.[0]?.id,
+      panel: {
+        title: `热点 ${index}`,
+        body: "在此填写产品讲解文案。",
+      },
+    };
+    setScene((previous) => (previous ? { ...previous, hotspots: [...(previous.hotspots || []), nextHotspot] } : previous));
+    setSelectedHotspotId(id);
+    setMessage(`已新增热点「${nextHotspot.label}」。`);
+  };
+
+  const removeHotspot = (hotspotId) => {
+    setScene((previous) => (previous ? {
+      ...previous,
+      hotspots: (previous.hotspots || []).filter((spot) => spot.id !== hotspotId),
+    } : previous));
+    setSelectedHotspotId((current) => (current === hotspotId ? null : current));
+    setMessage("已删除热点。");
+  };
+
+  const updateTour = (patchTour) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      const nextTour = {
+        enabled: true,
+        loop: true,
+        intervalMs: 3800,
+        autoStart: false,
+        shotIds: (previous.shots || []).map((shot) => shot.id),
+        ...(previous.tour || {}),
+        ...patchTour,
+      };
+      return { ...previous, tour: nextTour };
+    });
+  };
+
+  const moveTourShot = (index, direction) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      const shotIds = Array.isArray(previous.tour?.shotIds) && previous.tour.shotIds.length
+        ? [...previous.tour.shotIds]
+        : (previous.shots || []).map((shot) => shot.id);
+      const target = index + direction;
+      if (target < 0 || target >= shotIds.length) return previous;
+      const next = [...shotIds];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return {
+        ...previous,
+        tour: {
+          enabled: true,
+          loop: true,
+          intervalMs: previous.tour?.intervalMs ?? 3800,
+          autoStart: Boolean(previous.tour?.autoStart),
+          ...previous.tour,
+          shotIds: next,
+        },
+      };
+    });
+  };
+
   const setVariant = (variantId) => {
     runtimeRef.current?.dispatch({ type: "variant/set", payload: { id: variantId } });
     setScene((previous) => (previous ? { ...previous, defaultVariant: variantId } : previous));
@@ -721,6 +867,20 @@ export default function HarvesterPage() {
           if (part?.shotId) setShot(part.shotId);
         }}
         onPartClose={() => setSelectedPartId(null)}
+        editMode={editMode}
+        onEditMode={setEditMode}
+        editingShotId={editingShotId || runtimeSnapshot.shotId || liveScene.camera?.defaultShot}
+        selectedHotspotId={selectedHotspotId}
+        onSelectEditingShot={selectEditingShot}
+        onUpdateEditingShot={updateEditingShot}
+        onAddEditingShot={addEditingShot}
+        onRemoveEditingShot={removeEditingShot}
+        onSelectHotspot={setSelectedHotspotId}
+        onUpdateHotspot={updateHotspot}
+        onAddHotspot={addHotspot}
+        onRemoveHotspot={removeHotspot}
+        onUpdateTour={updateTour}
+        onMoveTourShot={moveTourShot}
       />
     </div>
   );

@@ -15,6 +15,10 @@ import {
 } from "../../scenes/presets/harvester-visibility.js";
 import ShowroomGuide from "./ShowroomGuide.jsx";
 import ShowroomPartPanel from "./ShowroomPartPanel.jsx";
+import CameraPresetPanel from "../../features/asset-workbench/CameraPresetPanel.jsx";
+import ShowcaseStoryPanel from "../../features/asset-workbench/ShowcaseStoryPanel.jsx";
+// 编辑模式复用工作台面板，其样式随面板引入（less 有按 class 的命名空间，不会污染展台）
+import "../../features/asset-workbench/asset-workbench.less";
 import {
   formatLoadStatus,
   formatMetric,
@@ -83,6 +87,20 @@ function ShowroomChrome({
   selectedPart,
   onPartFocus,
   onPartClose,
+  editMode,
+  onEditMode,
+  editingShotId,
+  selectedHotspotId,
+  onSelectEditingShot,
+  onUpdateEditingShot,
+  onAddEditingShot,
+  onRemoveEditingShot,
+  onSelectHotspot,
+  onUpdateHotspot,
+  onAddHotspot,
+  onRemoveHotspot,
+  onUpdateTour,
+  onMoveTourShot,
 }) {
   const variants = scene?.materialVariants || [];
   const assemblyModes = Object.values(HARVESTER_ASSEMBLY_MODES);
@@ -408,6 +426,45 @@ function ShowroomChrome({
             </div>
           </div>
         </details>
+        <div className="harvester-showroom-control-label">编辑模式</div>
+        <details className="harvester-showroom-panel">
+          <summary>进入编辑</summary>
+          <div className="harvester-showroom-panel-body">
+            <button
+              type="button"
+              className={editMode ? "is-active" : ""}
+              aria-pressed={editMode}
+              title={editMode ? "退出编辑模式" : "编辑镜头预设、热点讲解与巡演顺序"}
+              onClick={() => onEditMode?.(!editMode)}
+            >
+              {editMode ? "退出编辑模式" : "编辑镜头与故事线"}
+            </button>
+          </div>
+        </details>
+        {editMode && (
+          <div className="harvester-showroom-edit-body">
+            <CameraPresetPanel
+              shots={scene?.shots || []}
+              selectedShotId={editingShotId}
+              onSelect={onSelectEditingShot}
+              onUpdate={onUpdateEditingShot}
+              onAdd={onAddEditingShot}
+              onRemove={onRemoveEditingShot}
+            />
+            <ShowcaseStoryPanel
+              hotspots={scene?.hotspots || []}
+              shots={scene?.shots || []}
+              tour={scene?.tour || {}}
+              selectedHotspotId={selectedHotspotId}
+              onSelectHotspot={onSelectHotspot}
+              onUpdateHotspot={onUpdateHotspot}
+              onAddHotspot={onAddHotspot}
+              onRemoveHotspot={onRemoveHotspot}
+              onUpdateTour={onUpdateTour}
+              onMoveShot={onMoveTourShot}
+            />
+          </div>
+        )}
         {partsAvailable && (
           <>
             <div className="harvester-showroom-control-label">性能与显示</div>
