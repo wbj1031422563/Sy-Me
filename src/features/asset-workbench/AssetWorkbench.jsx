@@ -31,7 +31,6 @@ import ModelNodeTransformPanel from "./ModelNodeTransformPanel.jsx";
 import ModelAssemblyPanel from "./ModelAssemblyPanel.jsx";
 import AssemblyPresetPanel from "./AssemblyPresetPanel.jsx";
 import ModelHierarchyPanel from "./ModelHierarchyPanel.jsx";
-import BatchModelLoadPanel from "./BatchModelLoadPanel.jsx";
 import VehicleMotionPanel from "./VehicleMotionPanel.jsx";
 import WarehouseAssetPanel from "./WarehouseAssetPanel.jsx";
 import ToolboxSettingsPanel from "./ToolboxSettingsPanel.jsx";
@@ -60,20 +59,20 @@ import {
   downloadScene,
   LOCAL_MODEL_PRESETS,
   LOCAL_SCENE_STORAGE_KEY,
-  MODEL_FORMAT_BUTTONS,
-  MOTION_PRESETS,
   normalizeAssetManifest,
   resolveCameraShotId,
   resolveSelectedModelId,
   setKnifeView,
   THEME_LABELS,
-  TOOLBOX_COMPACT_STORAGE_KEY,
-  TOOLBOX_STATE_STORAGE_KEY,
-  TOOLBOX_VISIBILITY_STORAGE_KEY,
   VISUAL_LIBRARY_FILE_VERSION,
   VISUAL_LIBRARY_STORAGE_KEY,
-  WORKBENCH_PANEL_STORAGE_KEY,
 } from "./asset-workbench-scene-factory.js";
+import { useWorkbenchPreferences } from "./use-workbench-preferences.js";
+import { WorkbenchQuickActions } from "./WorkbenchQuickActions.jsx";
+import { WorkbenchModelSlots } from "./WorkbenchModelSlots.jsx";
+import { WorkbenchFileImport } from "./WorkbenchFileImport.jsx";
+import { WorkbenchReport } from "./WorkbenchReport.jsx";
+import { WorkbenchVisualBasics } from "./WorkbenchVisualBasics.jsx";
 import "./asset-workbench.less";
 
 export default function AssetWorkbench() {
@@ -127,37 +126,20 @@ export default function AssetWorkbench() {
   const [localSceneSavedAt, setLocalSceneSavedAt] = useState(null);
   const [visualLibrary, setVisualLibrary] = useState([]);
   const [message, setMessage] = useState("请选择模型文件开始预处理。");
-  const [toolboxOpenState, setToolboxOpenState] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(TOOLBOX_STATE_STORAGE_KEY) || "null");
-      return { ...DEFAULT_TOOLBOX_OPEN_STATE, ...(saved || {}) };
-    } catch {
-      return DEFAULT_TOOLBOX_OPEN_STATE;
-    }
-  });
-  const [compactToolbox, setCompactToolbox] = useState(() => {
-    try {
-      return localStorage.getItem(TOOLBOX_COMPACT_STORAGE_KEY) === "true";
-    } catch {
-      return false;
-    }
-  });
-  const [toolboxVisibility, setToolboxVisibility] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(TOOLBOX_VISIBILITY_STORAGE_KEY) || "null");
-      return { ...DEFAULT_TOOLBOX_VISIBILITY, ...(saved || {}) };
-    } catch {
-      return DEFAULT_TOOLBOX_VISIBILITY;
-    }
-  });
   const [toolboxSettingsOpen, setToolboxSettingsOpen] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(() => {
-    try {
-      return localStorage.getItem(WORKBENCH_PANEL_STORAGE_KEY) !== "false";
-    } catch {
-      return true;
-    }
-  });
+  const {
+    toolboxOpenState,
+    setToolboxOpenState,
+    compactToolbox,
+    setCompactToolbox,
+    toolboxVisibility,
+    setToolboxVisibility,
+    panelOpen,
+    setPanelOpen,
+    focusToolGroup,
+    handleToolboxToggle,
+    updateToolboxVisibility: applyToolboxVisibility,
+  } = useWorkbenchPreferences();
   const modelInputRef = useRef(null);
   const modelInputTargetRef = useRef(null);
   const batchModelInputRef = useRef(null);
@@ -192,34 +174,6 @@ export default function AssetWorkbench() {
       setVisualLibrary([]);
     }
   }, []);
-  useEffect(() => {
-    try {
-      localStorage.setItem(TOOLBOX_STATE_STORAGE_KEY, JSON.stringify(toolboxOpenState));
-    } catch {
-      // 工具箱状态只是偏好，存储失败不应影响工作台使用。
-    }
-  }, [toolboxOpenState]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(TOOLBOX_COMPACT_STORAGE_KEY, String(compactToolbox));
-    } catch {
-      // 工具箱紧凑模式只是偏好，存储失败不应影响工作台使用。
-    }
-  }, [compactToolbox]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(TOOLBOX_VISIBILITY_STORAGE_KEY, JSON.stringify(toolboxVisibility));
-    } catch {
-      // 工具组显示偏好保存失败时，继续使用当前内存状态。
-    }
-  }, [toolboxVisibility]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(WORKBENCH_PANEL_STORAGE_KEY, String(panelOpen));
-    } catch {
-      // 面板显示偏好保存失败时，继续使用当前内存状态。
-    }
-  }, [panelOpen]);
   const handleRuntimeReady = useCallback((runtime) => {
     runtimeRef.current = runtime;
   }, []);
@@ -1556,27 +1510,10 @@ export default function AssetWorkbench() {
     setMessage(`已将当前槽位“${activeModel?.label || selectedModelId}”恢复为示例模型。`);
   };
 
-  const focusToolGroup = (groupId) => {
-    const groupKey = groupId.replace("asset-tool-", "");
-    setToolboxOpenState(() => ({ workflow: false, motion: false, visual: false, [groupKey]: true }));
-    const group = document.getElementById(groupId);
-    if (!group) return;
-    group.open = true;
-    group.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
-  const handleToolboxToggle = (groupKey, event) => {
-    const isOpen = event.currentTarget.open;
-    setToolboxOpenState((previous) => ({ ...previous, [groupKey]: isOpen }));
-  };
-
   const updateToolboxVisibility = (groupKey, visible) => {
-    if (!visible && toolboxVisibility[groupKey]
-      && Object.values(toolboxVisibility).filter(Boolean).length === 1) {
+    if (applyToolboxVisibility(groupKey, visible, toolboxVisibility) === "rejected") {
       setMessage("至少保留一个工具组显示。");
-      return;
     }
-    setToolboxVisibility((previous) => ({ ...previous, [groupKey]: visible }));
   };
 
   const resetToolboxPreferences = () => {
@@ -1707,121 +1644,36 @@ export default function AssetWorkbench() {
             <small>快捷操作 · 模型 · 装配 · 节点 · 加载</small>
           </summary>
           <div className="asset-tool-group-content">
-        <section className="asset-action-center" aria-label="工作台快捷操作">
-          <h3>快捷操作</h3>
-          <p className="asset-workbench-hint">部件动作与整车行驶分开控制：这里播放的是轮组、割台等已绑定的部件动作。</p>
-          <div className="asset-action-grid">
-            <button
-              type="button"
-              className="asset-primary-button"
-              disabled={!hasMotionControls}
-              onClick={playAllMotion}
-            >
-              ▶ 播放部件动作
-            </button>
-            <button
-              type="button"
-              className="asset-secondary-button"
-              disabled={!hasMotionControls}
-              onClick={pauseAllMotion}
-            >
-              ❚❚ 暂停部件动作
-            </button>
-            <button
-              type="button"
-              className="asset-secondary-button"
-              disabled={!hasMotionControls}
-              onClick={resetAllMotion}
-            >
-              ↺ 复位部件动作
-            </button>
-            <button
-              type="button"
-              className={`asset-secondary-button ${motionPreview.diagnostics ? "is-active" : ""}`}
-              disabled={!activeMotionModel}
-              onClick={() => setMotionPreview((state) => ({ ...state, diagnostics: !state.diagnostics }))}
-            >
-              {motionPreview.diagnostics ? "隐藏诊断轴" : "显示诊断轴"}
-            </button>
-          </div>
-          <input
-            ref={sceneInputRef}
-            type="file"
-            accept=".scene.json,application/json"
-            hidden
-            onChange={(event) => {
-              handleSceneFile(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-          <div className="asset-action-grid asset-config-actions">
-            <button type="button" className="asset-secondary-button" disabled={busy} onClick={() => sceneInputRef.current?.click()}>
-              导入场景配置
-            </button>
-            <button type="button" className="asset-secondary-button" disabled={busy} onClick={exportScene}>
-              导出场景配置
-            </button>
-            <button type="button" className="asset-secondary-button" disabled={busy} onClick={exportAsShowcase}>
-              导出为展厅场景
-            </button>
-            <button type="button" className="asset-secondary-button" disabled={busy} onClick={resetWorkspace}>
-              恢复完整默认
-            </button>
-            <button type="button" className="asset-secondary-button" disabled={busy} onClick={loadWarehouseTemplate}>
-              载入仓库模板
-            </button>
-            <button type="button" className="asset-secondary-button" disabled={busy} onClick={captureScene}>
-              导出当前画面
-            </button>
-          </div>
-          <div className="asset-action-grid asset-history-actions">
-            <button type="button" className="asset-secondary-button" disabled={!canUndo} onClick={undoScene}>
-              ↶ 撤销
-            </button>
-            <button type="button" className="asset-secondary-button" disabled={!canRedo} onClick={redoScene}>
-              ↷ 重做
-            </button>
-          </div>
-          <div className="asset-action-subgroup">
-            <span className="asset-tuning-label">本地视觉方案</span>
-            <div className="asset-action-grid">
-              <button type="button" className="asset-secondary-button" onClick={saveLocalScene}>
-                保存方案
-              </button>
-              <button type="button" className="asset-secondary-button" disabled={!localSceneSavedAt} onClick={restoreLocalScene}>
-                恢复方案
-              </button>
-              <button type="button" className="asset-secondary-button" disabled={!localSceneSavedAt} onClick={clearLocalScene}>
-                清除方案
-              </button>
-            </div>
-            <p className="asset-workbench-hint">
-              {localSceneSavedAt
-                ? `最近保存：${new Date(localSceneSavedAt).toLocaleString("zh-CN")}`
-                : "尚未保存本地方案；模型文件本身仍需单独保留。"}
-            </p>
-          </div>
-          <div className="asset-workbench-status" role="status">
-            <span>模型<strong>{activeModel?.label || "未加载"}</strong></span>
-            <span>动作<strong>{hasBoundMotion ? `${boundTrackIds.length} 个已绑定` : "未绑定"}</strong></span>
-            <span>片段<strong>{report?.animations || 0}</strong></span>
-          </div>
-          <div className="asset-action-subgroup">
-            <span className="asset-tuning-label">动作方案</span>
-            <div className="asset-theme-list">
-              {MOTION_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  disabled={!hasMotionControls}
-                  onClick={() => applyMotionPreset(preset)}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
+        <WorkbenchQuickActions
+          busy={busy}
+          hasMotionControls={hasMotionControls}
+          hasBoundMotion={hasBoundMotion}
+          motionPreview={motionPreview}
+          activeMotionModel={activeMotionModel}
+          boundTrackIds={boundTrackIds}
+          report={report}
+          activeModel={activeModel}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          localSceneSavedAt={localSceneSavedAt}
+          sceneInputRef={sceneInputRef}
+          onSceneFile={handleSceneFile}
+          onPlayAllMotion={playAllMotion}
+          onPauseAllMotion={pauseAllMotion}
+          onResetAllMotion={resetAllMotion}
+          onToggleDiagnostics={() => setMotionPreview((state) => ({ ...state, diagnostics: !state.diagnostics }))}
+          onExportScene={exportScene}
+          onExportShowcase={exportAsShowcase}
+          onResetWorkspace={resetWorkspace}
+          onLoadWarehouseTemplate={loadWarehouseTemplate}
+          onCaptureScene={captureScene}
+          onUndo={undoScene}
+          onRedo={redoScene}
+          onSaveLocalScene={saveLocalScene}
+          onRestoreLocalScene={restoreLocalScene}
+          onClearLocalScene={clearLocalScene}
+          onApplyMotionPreset={applyMotionPreset}
+        />
 
         <ScenePerformancePanel
           stats={performance}
@@ -1832,59 +1684,16 @@ export default function AssetWorkbench() {
           onAutoOptimize={autoOptimizeScene}
         />
 
-        <section className="asset-model-slots">
-          <h3>模型资产管理</h3>
-          <p className="asset-workbench-hint">先选择模型槽位，再加载或替换文件；支持单模型、多模型和不同格式混合。</p>
-          <div className="asset-model-slot-list">
-            {scene.models.map((model) => {
-              const format = model.assetFormat || model.url?.split(".").pop() || "";
-              const hasModel = Boolean(model.url);
-              const isSelected = model.id === selectedModelId;
-              return (
-                <div key={model.id} className={`asset-model-slot ${isSelected ? "is-selected" : ""}`}>
-                  <button
-                    type="button"
-                    className="asset-model-slot-select"
-                    onClick={() => selectModelSlot(model.id)}
-                  >
-                    <strong>{model.label || model.id}</strong>
-                    <small>{hasModel ? format.toUpperCase() : "未加载"} · {model.visible === false ? "已隐藏" : "可见"}{isSelected ? " · 当前" : ""}</small>
-                  </button>
-                  <div className="asset-model-slot-actions">
-                    <button
-                      type="button"
-                      className="asset-model-slot-load"
-                      disabled={busy}
-                      onClick={() => openLocalModelPicker(model.id, ".glb,.gltf")}
-                    >
-                      {hasModel ? "替换" : "加载"}
-                    </button>
-                    <button
-                      type="button"
-                      title={model.visible === false ? "显示模型" : "隐藏模型"}
-                      aria-label={`${model.visible === false ? "显示" : "隐藏"}${model.label || model.id}`}
-                      onClick={() => toggleModelSlotVisibility(model.id)}
-                    >
-                      {model.visible === false ? "显示" : "隐藏"}
-                    </button>
-                    <button
-                      type="button"
-                      title="移除模型槽位"
-                      aria-label={`移除${model.label || model.id}`}
-                      disabled={scene.models.length <= 1}
-                      onClick={() => removeModelSlot(model.id)}
-                    >
-                      移除
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <button type="button" className="asset-secondary-button" onClick={addModelSlot} disabled={busy}>
-            ＋ 新增模型槽位
-          </button>
-        </section>
+        <WorkbenchModelSlots
+          models={scene.models}
+          selectedModelId={selectedModelId}
+          busy={busy}
+          onSelectSlot={selectModelSlot}
+          onOpenPicker={openLocalModelPicker}
+          onToggleVisibility={toggleModelSlotVisibility}
+          onRemoveSlot={removeModelSlot}
+          onAddSlot={addModelSlot}
+        />
 
         <VehicleMotionPanel
           config={scene.vehicleMotion}
@@ -1938,106 +1747,26 @@ export default function AssetWorkbench() {
           onReset={resetActiveNodeTransforms}
         />
 
-        <section>
-          <h3>文件预处理与加载</h3>
-          <p className="asset-workbench-hint">当前加载目标：{activeModel?.label || "未选择模型槽位"}。先按格式选择入口，再检查网格、材质、动画和可预览性。</p>
-          <input
-            ref={modelInputRef}
-            type="file"
-            accept={modelAccept}
-            hidden
-            onChange={(event) => {
-              handleModelFile(event.target.files?.[0], modelInputTargetRef.current || selectedModelId);
-              modelInputTargetRef.current = null;
-              event.target.value = "";
-            }}
-          />
-          <input
-            ref={batchModelInputRef}
-            type="file"
-            accept=".glb,.gltf"
-            multiple
-            hidden
-            onChange={(event) => {
-              handleBatchModelFiles(event.target.files, { layout: batchLayout });
-              event.target.value = "";
-            }}
-          />
-          <div className="asset-format-list">
-            {MODEL_FORMAT_BUTTONS.map((item) => (
-              <button
-                key={item.id}
-                className={item.id === "all" ? "is-wide" : ""}
-                onClick={() => {
-                  openLocalModelPicker(selectedModelId, item.accept);
-                }}
-                disabled={busy}
-              >
-                {item.id === "all" && busy ? "正在检查…" : item.label}
-              </button>
-            ))}
-          </div>
-          <div className="asset-file-load-primary">
-            <button
-              type="button"
-              className="asset-primary-button"
-              disabled={busy || !selectedModelId}
-              onClick={() => openLocalModelPicker(selectedModelId, ".glb,.gltf")}
-            >
-              选择本地 GLB / GLTF
-            </button>
-            <span>当前目标：{activeModel?.label || "未选择模型槽位"}</span>
-          </div>
-          <div className="asset-batch-layout-toggle" role="group" aria-label="批量加载布局">
-            <button
-              type="button"
-              className={batchLayout === "assemble" ? "is-active" : ""}
-              disabled={busy}
-              title="各模型 identity + 关闭逐件落地，按 GLB 内嵌世界坐标拼装"
-              onClick={() => setBatchLayout("assemble")}
-            >
-              按原坐标装配
-            </button>
-            <button
-              type="button"
-              className={batchLayout === "sideBySide" ? "is-active" : ""}
-              disabled={busy}
-              title="沿 X 轴并排展开，适合无关模型对比"
-              onClick={() => setBatchLayout("sideBySide")}
-            >
-              并排对比
-            </button>
-          </div>
-          <button
-            type="button"
-            className="asset-secondary-button"
-            disabled={busy}
-            onClick={() => batchModelInputRef.current?.click()}
-          >
-            批量选择 GLB / GLTF
-          </button>
-          <p className="asset-workbench-hint">
-            {batchLayout === "assemble"
-              ? "多选默认按原坐标自动装配（不偏移、不逐件落地）。"
-              : "并排对比会沿 X 轴展开各模型，会破坏同坐标系装配。"}
-          </p>
-          <div className="asset-local-model-list">
-            {LOCAL_MODEL_PRESETS.map((preset) => (
-              <button key={preset.id} className="asset-local-model-button" disabled={busy} onClick={() => loadLocalModel(preset)}>
-                <strong>{preset.label}</strong>
-                <small>{preset.description}</small>
-              </button>
-            ))}
-          </div>
-          <BatchModelLoadPanel
-            items={batchQueue}
-            busy={busy}
-            onClear={() => setBatchQueue([])}
-          />
-          <button className="asset-secondary-button" disabled={busy} onClick={resetModel}>
-            恢复示例模型
-          </button>
-        </section>
+        <WorkbenchFileImport
+          busy={busy}
+          modelAccept={modelAccept}
+          selectedModelId={selectedModelId}
+          activeModel={activeModel}
+          batchLayout={batchLayout}
+          batchQueue={batchQueue}
+          modelInputRef={modelInputRef}
+          batchModelInputRef={batchModelInputRef}
+          onModelFile={(file) => {
+            handleModelFile(file, modelInputTargetRef.current || selectedModelId);
+            modelInputTargetRef.current = null;
+          }}
+          onBatchModelFiles={(files) => handleBatchModelFiles(files, { layout: batchLayout })}
+          onOpenPicker={openLocalModelPicker}
+          onChangeBatchLayout={setBatchLayout}
+          onClearBatchQueue={() => setBatchQueue([])}
+          onLoadLocalModel={loadLocalModel}
+          onResetModel={resetModel}
+        />
           </div>
         </details>
         )}
@@ -2091,44 +1820,11 @@ export default function AssetWorkbench() {
           />
         )}
 
-        {report && (
-          <section className="asset-report">
-            <h3>检查结果</h3>
-            <div className="asset-report-grid">
-              <span>文件</span><strong>{report.fileName}</strong>
-              <span>格式</span><strong>{report.format.toUpperCase()}</strong>
-              <span>大小</span><strong>{report.size}</strong>
-              {report.meshes != null && <><span>网格</span><strong>{report.meshes}</strong></>}
-              {report.materials != null && <><span>材质</span><strong>{report.materials}</strong></>}
-              {report.nodes != null && <><span>节点</span><strong>{report.nodes}</strong></>}
-              {report.animations != null && <><span>动画</span><strong>{report.animations}</strong></>}
-              {report.vertices != null && <><span>顶点</span><strong>{report.vertices}</strong></>}
-              {report.faces != null && <><span>面</span><strong>{report.faces}</strong></>}
-            </div>
-            <div className={`asset-preprocess-summary is-${report.performanceLevel || "unknown"}`}>
-              <span>展示负载评估</span>
-              <strong>{report.performanceLabel || "待评估"}</strong>
-            </div>
-            {report.recommendations?.length > 0 && (
-              <ul className="asset-preprocess-recommendations">
-                {report.recommendations.map((recommendation) => <li key={recommendation}>{recommendation}</li>)}
-              </ul>
-            )}
-            {report.performanceLevel && report.performanceLevel !== "low" && (
-              <button type="button" className="asset-secondary-button asset-preprocess-action" onClick={optimizePerformance}>
-                应用性能优先预览
-              </button>
-            )}
-            <p className={report.previewSupported ? "asset-status-ok" : "asset-status-warn"}>
-              {report.previewSupported ? "可直接替换到当前场景" : "已完成预处理检查，需先转换为 GLB"}
-            </p>
-            {report.notes.map((note, index) => <p key={index}>{note}</p>)}
-          </section>
-        )}
+        {report && <WorkbenchReport report={report} onOptimizePerformance={optimizePerformance} />}
+
           </div>
         </details>
         )}
-
         {toolboxVisibility.visual && (
         <details
           id="asset-tool-visual"
@@ -2141,48 +1837,15 @@ export default function AssetWorkbench() {
             <small>主题 · 背景 · 视觉方案 · 镜头 · 渲染</small>
           </summary>
           <div className="asset-tool-group-content">
-        <section>
-          <h3>视觉主题</h3>
-          <div className="asset-theme-list">
-            {themeOptions.map((item) => (
-              <button
-                key={item}
-                className={theme === item ? "is-active" : ""}
-                onClick={() => handleThemeChange(item)}
-              >
-                {THEME_LABELS[item]}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <h3>环境背景</h3>
-          <div className="asset-theme-list asset-background-list">
-            {BACKGROUND_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                className={backgroundPreset === preset.id ? "is-active" : ""}
-                onClick={() => handleBackgroundPreset(preset)}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <input
-            ref={backgroundInputRef}
-            type="file"
-            accept=".hdr,.exr"
-            hidden
-            onChange={(event) => {
-              handleBackgroundFile(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-          <button className="asset-secondary-button" onClick={() => backgroundInputRef.current?.click()}>
-            选择 HDR / EXR
-          </button>
-        </section>
+        <WorkbenchVisualBasics
+          theme={theme}
+          themeOptions={themeOptions}
+          backgroundPreset={backgroundPreset}
+          backgroundInputRef={backgroundInputRef}
+          onThemeChange={handleThemeChange}
+          onBackgroundPreset={handleBackgroundPreset}
+          onBackgroundFile={handleBackgroundFile}
+        />
 
         <VisualPresetPanel
           presets={VISUAL_PRESETS}
