@@ -86,8 +86,9 @@ export function hasHarvesterPartL2(part) {
 export const HARVESTER_PARTS = Object.freeze([
   // part-001 已换 K 帧版（同事交付 guwu2.0.glb）：43 条 clip 驱动拨禾轮总成
   // （中轴管/弹齿/齿管/幅盘/箍/针 + 2 骨骼），节点名与原 CAD 导出一致。
-  // K 帧原始版未过压缩管线（L2 目录里只有旧文件名），标 noLod 走原地址
-  { id: "part-001-header", file: "001K帧（guwugetai）.glb", label: "谷物割台", sizeMB: 671.2, omitFromCore: true, noLod: true },
+  // L2 已生成（simplify 误差 0.005：729.8万→350.6万三角，110MB→69.6MB，
+  // 动画轨道与节点树完整），sizeMB 指 CAD 原始体量。
+  { id: "part-001-header", file: "001K帧（guwugetai）.glb", label: "谷物割台", sizeMB: 671.2, omitFromCore: true },
   { id: "part-002-bridge", file: "002text_model(guoqiao).glb", label: "过桥传动", sizeMB: 27.5 },
   { id: "part-003-cab", file: "003text_model(jiashitai).glb", label: "驾驶台", sizeMB: 248.8 },
   { id: "part-004-feeder", file: "004text_model(weirugun+jishicao).glb", label: "喂入辊+集石槽", sizeMB: 15.6 },
