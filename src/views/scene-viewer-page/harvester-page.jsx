@@ -29,6 +29,10 @@ import {
   applyHarvesterVisibilityPreset,
 } from "../../scenes/presets/harvester-visibility.js";
 import { downloadShowcasePack } from "../../features/asset-workbench/showcase-pack.js";
+import {
+  buildShowcaseExportScene,
+  saveShowcaseLibraryEntry,
+} from "../../features/asset-workbench/showcase-library.js";
 import { buildShowroomGuide } from "../../features/showroom-props/showroom-guide.js";
 import { resolveShowroomPart } from "../../features/showroom-props/showroom-parts.js";
 import { rememberWorkspaceSession } from "../../navigation/workspace-session.js";
@@ -372,6 +376,27 @@ export default function HarvesterPage() {
       note: `skin=${showroomSkin}; stage=${stageSurface}; preset=${activePresetId}; shot=${runtimeSnapshot.shotId || scene.camera?.defaultShot}; visibility=${visibilityPreset}; assembly=${assemblyMode}`,
     });
     setMessage(`已下载演示包「${pack.title}」（含场景 JSON 与元信息）。`);
+  };
+
+  /** 编辑成果保存为展厅方案：覆盖同 id 方案（钉选状态保留），可从目录/场景库直达。 */
+  const saveShowroomPlan = () => {
+    if (!liveScene) return;
+    const planScene = buildShowcaseExportScene({
+      ...liveScene,
+      // 展厅方案不需要机器诊断面板与编辑态标记
+      machine: { ...(liveScene.machine || {}), enabled: false },
+    }, {
+      id: "harvester-showcase",
+      title: `${liveScene.title || "收获机展厅"} · 定制方案`,
+    });
+    saveShowcaseLibraryEntry({
+      id: planScene.id,
+      title: planScene.title,
+      detail: `${planScene.hotspots?.length || 0} 热点 · ${planScene.shots?.length || 0} 镜头 · 展台编辑`,
+      scene: planScene,
+      to: `/viewer/${planScene.id}`,
+    });
+    setMessage(`已保存展厅方案「${planScene.title}」，可在场景库或 /viewer/${planScene.id} 打开。`);
   };
 
   const clearAppearancePreferences = () => {
@@ -881,6 +906,7 @@ export default function HarvesterPage() {
         onRemoveHotspot={removeHotspot}
         onUpdateTour={updateTour}
         onMoveTourShot={moveTourShot}
+        onSaveShowroomPlan={saveShowroomPlan}
       />
     </div>
   );

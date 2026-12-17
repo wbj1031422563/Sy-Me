@@ -101,6 +101,7 @@ function ShowroomChrome({
   onRemoveHotspot,
   onUpdateTour,
   onMoveTourShot,
+  onSaveShowroomPlan,
 }) {
   const variants = scene?.materialVariants || [];
   const assemblyModes = Object.values(HARVESTER_ASSEMBLY_MODES);
@@ -438,6 +439,13 @@ function ShowroomChrome({
               onClick={() => onEditMode?.(!editMode)}
             >
               {editMode ? "退出编辑模式" : "编辑镜头与故事线"}
+            </button>
+            <button
+              type="button"
+              title="把当前镜头、热点与巡演保存为展厅方案，可从场景库再次打开"
+              onClick={() => onSaveShowroomPlan?.()}
+            >
+              保存为展厅方案
             </button>
           </div>
         </details>
