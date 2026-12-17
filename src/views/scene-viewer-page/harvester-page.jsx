@@ -797,6 +797,8 @@ export default function HarvesterPage() {
           setSelectedPartId(part.id);
           toggleSide(true);
         }}
+        /* 巡演顺序跟随 tour.shotIds：guide.playableIds 已按巡演序输出，
+           同时保留未就绪/隐藏镜头的过滤语义 */
         tourShotIds={guide.playableIds}
         onHotspotSelect={(spot) => {
           const part = resolveShowroomPart(spot, liveScene?.partDetails);
