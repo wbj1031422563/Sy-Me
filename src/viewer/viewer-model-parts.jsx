@@ -389,6 +389,7 @@ function ViewerModel({
       name={`model-${entry.id}`}
       position={entry.position || [0, 0, 0]}
       rotation={entry.rotation || [0, 0, 0]}
+      scale={entry.scale ?? 1}
       visible={visible}
     >
       <primitive

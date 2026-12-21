@@ -115,6 +115,7 @@ export default function HarvesterPage() {
   const [editingShotId, setEditingShotId] = useState(null);
   const [selectedHotspotId, setSelectedHotspotId] = useState(null);
   const [selectedVariantId, setSelectedVariantId] = useState(null);
+  const [selectedModelId, setSelectedModelId] = useState(null);
   const [alignLabel, setAlignLabel] = useState("");
   const [runtimeVersion, setRuntimeVersion] = useState(0);
   const [runtimeSnapshot, setRuntimeSnapshot] = useState({
@@ -801,6 +802,35 @@ export default function HarvesterPage() {
     runtimeRef.current?.dispatch({ type: "variant/set", payload: { id: variantId } });
   };
 
+  // ---- 编辑模式（融合页第四块：模型槽位编辑）----
+  const selectEditingModel = (modelId) => {
+    setSelectedModelId(modelId);
+  };
+  const updateModel = (modelId, patchModel) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      return {
+        ...previous,
+        models: (previous.models || []).map((model) =>
+          model.id === modelId ? { ...model, ...patchModel } : model
+        ),
+      };
+    });
+  };
+  const resetModelTransform = (modelId) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      return {
+        ...previous,
+        models: (previous.models || []).map((model) =>
+          model.id === modelId
+            ? { ...model, position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 }
+            : model
+        ),
+      };
+    });
+  };
+
   const toggleSide = (open) => {
     setSideOpen(open);
     if (open && window.matchMedia("(max-width: 780px)").matches) setRailOpen(false);
@@ -959,6 +989,10 @@ export default function HarvesterPage() {
         onAddVariant={addVariant}
         onRemoveVariant={removeVariant}
         onSetDefaultVariant={setDefaultVariant}
+        selectedModelId={selectedModelId}
+        onSelectModel={selectEditingModel}
+        onUpdateModel={updateModel}
+        onResetModelTransform={resetModelTransform}
       />
     </div>
   );
