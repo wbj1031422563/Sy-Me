@@ -291,8 +291,22 @@ function ViewerModel({
       }
     }
     const target = entry.scale ?? 1;
+    // demand 渲染下，GLB 挂载帧之后纹理上传/材质编译仍需若干帧才完整，
+    // 挂载后一小段时间内持续请求渲染，保证大模型首帧一定被画出来。
+    const settleFrames = entry.reveal === false ? 30 : null;
+    if (settleFrames) {
+      let count = 0;
+      const tick = () => {
+        count += 1;
+        invalidate();
+        if (count < settleFrames) raf = requestAnimationFrame(tick);
+      };
+      let raf = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(raf);
+    }
     if (entry.reveal === false) {
       g.scale.setScalar(target);
+      invalidate();
       return;
     }
     g.scale.setScalar(target * 0.01);

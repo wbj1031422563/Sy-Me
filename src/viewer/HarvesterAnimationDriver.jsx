@@ -67,8 +67,15 @@ export default function HarvesterAnimationDriver({
   // K 帧绑定：注册表里声明了 clip 的动作，在模型 animations 就绪后建立
   useEffect(() => {
     if (!partMotionNodes || !clipRegistry) return undefined;
+    // 签名必须包含每个注册项的模型根引用：画质档切换会热替换 GLB（L2↔web），
+    // registry 的 key 集合不变但 root 已换新模型——只按 key 判重会跳过重绑，
+    // mixer 继续驱动已卸载的旧模型（K 帧失效），程序化兜底随即用错误轴心
+    // 接管新模型节点（拨禾轮立起绕 z 公转的“旋转中心错误”即源于此）。
     const signature = [...partMotionNodes.keys()].sort().join("|")
-      + "#" + [...clipRegistry.keys()].sort().join("|");
+      + "#" + [...clipRegistry.entries()]
+        .map(([id, reg]) => `${id}:${reg.root?.uuid ?? "noroot"}`)
+        .sort()
+        .join("|");
     if (signature === clipSignatureRef.current) return undefined;
     disposeClipMotions(clipBindingsRef.current);
     const bindings = bindClipMotions(partMotionNodes, clipRegistry);
@@ -81,7 +88,6 @@ export default function HarvesterAnimationDriver({
       setClipMotionBindings(null);
     };
   }, [partMotionNodes, clipRegistry]);
-
   useFrame((_, delta) => {
     const refs = modelRefs?.current;
     if (!refs) return;

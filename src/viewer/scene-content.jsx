@@ -3,6 +3,7 @@
  * 拆分自 SceneViewer.jsx，仍由外壳通过 props 传入全部状态与回调。
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
 import {
   SceneEffectExtensions,
@@ -27,6 +28,73 @@ import {
 } from "./viewer-model-parts.jsx";
 import { RendererSettings, SceneEffects, SceneGround } from "./scene-env.jsx";
 import { CameraGroundGuard, CameraRig, Hotspot } from "./camera-hotspot.jsx";
+
+/*
+ * ModelSettleRenderer —— demand 渲染下的“首帧兜底”：
+ * 大型 GLB 在 Suspense 解析完成后挂载，但纹理上传/材质编译/HDR 环境就绪
+ * 都发生在挂载之后的若干帧；如果此后没有任何交互触发渲染，画布会一直
+ * 停留在加载前的黑帧（仓库页实测复现）。这里在任一模型 newly-loaded 时
+ * 连续请求渲染约 1 秒，保证首帧一定被画出来。
+ */
+/*
+ * EnvironmentReadyProbe —— 与 Environment 同 Suspense：HDR/Preset 环境解析完成后
+ * 挂载本组件，此时 scene.environment 刚刚可用；demand 渲染下必须主动请求
+ * 渲染若干帧，否则 PBR 金属材质（无 env 反射）会把整幅画面画成黑块，
+ * 直到下一次用户交互才恢复。
+ */
+function EnvironmentReadyProbe() {
+  const invalidate = useThree((state) => state.invalidate);
+  const advance = useThree((state) => state.advance);
+  useEffect(() => {
+    let frames = 0;
+    let raf = 0;
+    const tick = () => {
+      frames += 1;
+      invalidate();
+      advance?.(performance.now());
+      if (frames < 30) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [invalidate, advance]);
+  return null;
+}
+
+function ModelSettleRenderer({ models, modelsInfo, controlsRef }) {
+  const invalidate = useThree((state) => state.invalidate);
+  const advance = useThree((state) => state.advance);
+  const settledSignature = useMemo(
+    () => models
+      .filter((model) => model.url)
+      .map((model) => `${model.id}:${modelsInfo[model.id]?.loadedUrl === model.url ? 1 : 0}`)
+      .join("|"),
+    [models, modelsInfo]
+  );
+  const previousRef = useRef("");
+  useEffect(() => {
+    if (!settledSignature || previousRef.current === settledSignature) return;
+    const wasPartial = previousRef.current
+      && settledSignature.split("|").some((token, index) => {
+        const before = previousRef.current.split("|")[index];
+        return before && before !== token;
+      });
+    previousRef.current = settledSignature;
+    if (!wasPartial) return;
+    let frames = 0;
+    let raf = 0;
+    const tick = () => {
+      frames += 1;
+      const controls = controlsRef?.current;
+      if (controls) controls.update();
+      invalidate();
+      advance?.(performance.now());
+      if (frames < 60) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [settledSignature, invalidate, advance, controlsRef]);
+  return null;
+}
 
 function SceneContent({
   scene,
@@ -163,6 +231,7 @@ function SceneContent({
 
   return (
     <>
+      <ModelSettleRenderer models={models} modelsInfo={modelsInfo} controlsRef={controlsRef} />
       <RendererSettings renderer={scene.renderer || {}} />
       <color attach="background" args={[background]} />
       {isProductStudio && <StudioLighting />}
@@ -193,6 +262,7 @@ function SceneContent({
       {!isProductStudio && (env.preset || env.files) && (
         <Suspense fallback={null}>
           <Environment preset={env.preset} files={env.files} background={false} />
+          <EnvironmentReadyProbe />
         </Suspense>
       )}
 

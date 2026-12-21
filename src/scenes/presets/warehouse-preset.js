@@ -58,7 +58,9 @@ export const WAREHOUSE_ZONES = Object.freeze([
 ]);
 
 const WAREHOUSE_SHOTS = [
-  { id: "hero", label: "仓库总览", position: [34, 15, 35], target: [0, 2.2, 0], durationMs: 1600 },
+  // 主视觉贴近整机展示区（display zone 在原点），机高 3.6 与整机特写同级构图，
+  // 保持在真实仓库 GLB 顶棚（y≈12.4）之下，避免穿顶俯视。
+  { id: "hero", label: "整机主视觉", position: [11, 3.6, 13], target: [0, 1.6, 0], durationMs: 1600 },
   { id: "receiving", label: "入库区", position: [-18, 5.2, -23], target: [-16, 1.5, -11], durationMs: 1300 },
   { id: "display", label: "整机展示", position: [15, 5.2, 16], target: [0, 1.4, 0], durationMs: 1300 },
   { id: "service", label: "维修区", position: [24, 5.4, -8], target: [15, 1.5, -2], durationMs: 1300 },
@@ -79,6 +81,9 @@ function normalizeModel(model, index, role = "machine") {
     rotation: Array.isArray(model.rotation) ? model.rotation : [0, 0, 0],
     scale: Number(model.scale) > 0 ? model.scale : 1,
     visible: model.visible !== false,
+    // reveal 未显式给出时一律关闭入场缩放动画：仓库资产常是巨型 GLB，
+    // demand 渲染下该动画无帧驱动会卡在 1% 尺寸（表现为模型永不出现）。
+    reveal: model.reveal ?? false,
     variantTarget: Boolean(model.variantTarget),
     autoFrame: model.autoFrame ?? true,
     assetSource: model.assetSource || "local",
@@ -128,6 +133,9 @@ export function createWarehouseScene({
         assetSource: "workspace",
         warehouseRole: "structure",
         autoFrame: false,
+        // 巨型结构 GLB 的入场缩放动画在 frameloop=demand 下无帧驱动会卡在 1% 尺寸，
+        // 与收割机页 backdrop 同理必须显式关闭。
+        reveal: false,
         variantTarget: false,
         loadPriority: 0,
       }
@@ -239,6 +247,10 @@ export function createWarehouseScene({
       defaultShot: "hero",
       near: 0.1,
       far: clampNumber(220, VISUAL_LIMITS.camera.far.min, VISUAL_LIMITS.camera.far.max, 300),
+      // 模型源从程序化壳体热替换为真实结构后不要自动“适配全部”：
+      // 结构 GLB 自带一块放大 2361 倍的基面平面，框住它相机会飞到
+      // 一万单位外（far 只有 220），画面变成纯背景色黑屏。
+      autoFrameOnLoad: false,
     },
     controls: {
       autoRotate: false,

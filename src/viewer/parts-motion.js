@@ -40,7 +40,10 @@ export const PART_MOTION_DEFS = [
     modelId: "part-001-header",
     match: ["中轴管旋转z"],
     kind: "spin",
-    axis: "z",
+    // 节点名"旋转z"是建模者标注习惯，实测旋转轴为本地 Y
+    // （K 帧 clip「中轴管旋转z动作」rotation 通道仅 y 分量变化，全程 2rad），
+    // 绕 z 会把拨禾轮立起来甩出割台（旋转中心错误的外观）
+    axis: "y",
     rate: 2.4,
     states: ["harvesting"],
     // 轴管已含在 reel 的 K 帧轨道（中轴管旋转z动作）里：K 帧绑定建立后，

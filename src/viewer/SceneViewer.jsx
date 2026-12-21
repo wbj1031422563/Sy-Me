@@ -592,6 +592,9 @@ export default function SceneViewer({
   useEffect(() => {
     const initialAutoFrame = normalizedScene.camera?.autoFrameOnLoad === true
       && !initialAutoFrameDoneRef.current;
+    // 场景显式声明 autoFrameOnLoad:false 时（如仓库页：结构 GLB 自带巨型基面，
+    // 自动构图会把相机框到一万单位外），模型源热替换也不做自动构图。
+    if (normalizedScene.camera?.autoFrameOnLoad === false) pendingSourceAutoFrameRef.current = false;
     if (!pendingSourceAutoFrameRef.current && !initialAutoFrame) return undefined;
     const sourceModels = models.filter((model) => model.url);
     const readyModels = sourceModels.filter((model) => (

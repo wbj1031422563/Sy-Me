@@ -794,7 +794,8 @@ export function createHarvesterAssemblyScene({
           {
             id: "warehouse-hero",
             label: "仓库主视觉",
-            position: [31, 4.8, -37],
+            // 贴近整机的三前三视机位（距离 ~13、机高 3.2，与 front/cab-close 同级构图）
+            position: [9, 3.2, -13],
             target: [17.2, 1.4, -22.4],
             durationMs: 1600,
           },
