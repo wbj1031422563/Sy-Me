@@ -756,6 +756,10 @@ export function createHarvesterAssemblyScene({
       ...recommendAssemblyCamera(summary.count),
       // 仓库实景下初始机位仍在仓库大门内侧、围绕收获机构图
       defaultShot: warehouseBackdrop ? "warehouse-hero" : "hero",
+      // backdrop 结构 GLB 同样带放大 2361 倍的「基面」平面：
+      // 模型源热替换后自动“适配全部”会把相机框到一万单位外（far 仅 300），
+      // 画面变纯背景色。固定走 shot 机位，不做加载后自动构图。
+      autoFrameOnLoad: false,
     },
     controls: {
       ...base.controls,

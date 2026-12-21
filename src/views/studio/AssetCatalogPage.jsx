@@ -11,7 +11,7 @@ const WORKSPACE_ASSETS = [
   {
     id: "workspace-header",
     label: "工作区割台",
-    fileName: "text_model001.glb",
+    fileName: "001text_model（guwugetai）.glb",
     format: "glb",
     source: "workspace",
     status: "工作区可用",

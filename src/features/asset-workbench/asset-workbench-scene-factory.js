@@ -11,7 +11,9 @@ import {
 } from "../../scenes/presets/header-motion.js";
 
 export const DEMO_MODEL_URL = "/model/汽车.glb";
-export const WORKSPACE_HEADER_MODEL_URL = "/model/text_model001.glb";
+// 原 /model/text_model001.glb 已不在仓库（工作区迭代后移除），改指向
+// 分件库的 L2 版割台（meshopt 压缩，节点名与 WORKSPACE_HEADER_MOTION 兼容）。
+export const WORKSPACE_HEADER_MODEL_URL = "/model/harvester-web-l2/001text_model（guwugetai）.glb";
 export const LOCAL_SCENE_STORAGE_KEY = "sy-me.asset-workbench.scene.v1";
 export const VISUAL_LIBRARY_STORAGE_KEY = "sy-me.asset-workbench.visual-library.v1";
 export const TOOLBOX_STATE_STORAGE_KEY = "sy-me.asset-workbench.toolbox-state.v2";
@@ -33,10 +35,10 @@ export const DEFAULT_TOOLBOX_VISIBILITY = {
 export const LOCAL_MODEL_PRESETS = [
   {
     id: "workspace-header",
-    label: "工作区割台 · text_model001.glb",
+    label: "工作区割台 · 谷物割台",
     url: WORKSPACE_HEADER_MODEL_URL,
-    fileName: "text_model001.glb",
-    description: "当前工作区导出的割台模型",
+    fileName: "001text_model（guwugetai）.glb",
+    description: "工作区割台（网页优化版，含拨禾轮/割刀节点动作）",
     motionTracks: WORKSPACE_HEADER_MOTION,
   },
 ];

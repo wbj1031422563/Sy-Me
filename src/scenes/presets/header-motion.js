@@ -1,4 +1,4 @@
-// text_model001.glb 的节点局部坐标。拨禾轮轴心取六根弹齿管中心的均值。
+// 割台分件的节点局部坐标（text_model/K 帧版节点树同名同位）。拨禾轮轴心取六根弹齿管中心的均值。
 export const WORKSPACE_HEADER_MOTION = [
   {
     id: "reel",
