@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import SceneViewer from "../../viewer/SceneViewer.jsx";
 import { normalizeScene } from "../../core/scene/scene-normalize.js";
 import { hasRenderableModelUrl, normalizeModelCollection } from "../../core/scene/scene-safety.js";
@@ -76,6 +77,7 @@ import { WorkbenchVisualBasics } from "./WorkbenchVisualBasics.jsx";
 import "./asset-workbench.less";
 
 export default function AssetWorkbench() {
+  const navigate = useNavigate();
   const {
     scene,
     sceneRef,
@@ -1012,6 +1014,29 @@ export default function AssetWorkbench() {
     setMessage(`已导出展厅方案与演示包「${showcaseScene.title}」，可在场景库或 /viewer/${showcaseScene.id} 打开。`);
   };
 
+  // 存库但不下载文件包，随后跳转沉浸展台预览（融合页方案：工作台成果一键进展厅）
+  const exportAsShowcaseAndPreview = () => {
+    const defaultVariant = runtimeRef.current?.getState().variantId ?? scene.defaultVariant;
+    const showcaseScene = buildShowcaseExportScene({
+      ...scene,
+      defaultVariant,
+      kind: "showcase",
+      machine: { ...(scene.machine || {}), enabled: false },
+    }, {
+      id: scene.id || `showcase-${Date.now()}`,
+      title: scene.title || "展厅场景",
+    });
+    saveShowcaseLibraryEntry({
+      id: showcaseScene.id,
+      title: showcaseScene.title,
+      detail: `${showcaseScene.hotspots?.length || 0} 热点 · ${showcaseScene.shots?.length || 0} 镜头`,
+      scene: showcaseScene,
+      to: `/viewer/${showcaseScene.id}`,
+    });
+    setMessage(`已保存展厅方案「${showcaseScene.title}」，正在打开沉浸展台预览…`);
+    navigate(`/viewer/${showcaseScene.id}`);
+  };
+
   const updateHotspot = (hotspotId, patch) => {
     updateVisualScene((previous) => ({
       ...previous,
@@ -1900,6 +1925,14 @@ export default function AssetWorkbench() {
           </button>
           <button className="asset-export-button" type="button" onClick={exportAsShowcase}>
             导出为展厅场景
+          </button>
+          <button
+            className="asset-export-button asset-export-preview"
+            type="button"
+            onClick={exportAsShowcaseAndPreview}
+            title="保存到场景库并立即进入沉浸展台预览"
+          >
+            进沉浸展台预览
           </button>
         </div>
         <div className="asset-workbench-message">{message}</div>
