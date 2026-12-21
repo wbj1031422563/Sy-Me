@@ -17,6 +17,7 @@ import ShowroomGuide from "./ShowroomGuide.jsx";
 import ShowroomPartPanel from "./ShowroomPartPanel.jsx";
 import CameraPresetPanel from "../../features/asset-workbench/CameraPresetPanel.jsx";
 import ShowcaseStoryPanel from "../../features/asset-workbench/ShowcaseStoryPanel.jsx";
+import MaterialVariantPanel from "../../features/asset-workbench/MaterialVariantPanel.jsx";
 // 编辑模式复用工作台面板，其样式随面板引入（less 有按 class 的命名空间，不会污染展台）
 import "../../features/asset-workbench/asset-workbench.less";
 import {
@@ -102,6 +103,12 @@ function ShowroomChrome({
   onUpdateTour,
   onMoveTourShot,
   onSaveShowroomPlan,
+  selectedVariantId,
+  onSelectVariant,
+  onUpdateVariant,
+  onAddVariant,
+  onRemoveVariant,
+  onSetDefaultVariant,
 }) {
   const variants = scene?.materialVariants || [];
   const assemblyModes = Object.values(HARVESTER_ASSEMBLY_MODES);
@@ -470,6 +477,16 @@ function ShowroomChrome({
               onRemoveHotspot={onRemoveHotspot}
               onUpdateTour={onUpdateTour}
               onMoveShot={onMoveTourShot}
+            />
+            <MaterialVariantPanel
+              variants={scene?.materialVariants || []}
+              defaultVariant={scene?.defaultVariant}
+              selectedVariantId={selectedVariantId}
+              onSelect={onSelectVariant}
+              onUpdate={onUpdateVariant}
+              onAdd={onAddVariant}
+              onRemove={onRemoveVariant}
+              onSetDefault={onSetDefaultVariant}
             />
           </div>
         )}

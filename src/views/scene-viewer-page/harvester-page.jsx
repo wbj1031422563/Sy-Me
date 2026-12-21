@@ -114,6 +114,7 @@ export default function HarvesterPage() {
   const [editMode, setEditMode] = useState(false);
   const [editingShotId, setEditingShotId] = useState(null);
   const [selectedHotspotId, setSelectedHotspotId] = useState(null);
+  const [selectedVariantId, setSelectedVariantId] = useState(null);
   const [alignLabel, setAlignLabel] = useState("");
   const [runtimeVersion, setRuntimeVersion] = useState(0);
   const [runtimeSnapshot, setRuntimeSnapshot] = useState({
@@ -757,6 +758,49 @@ export default function HarvesterPage() {
     setScene((previous) => (previous ? { ...previous, defaultVariant: variantId } : previous));
   };
 
+  // ---- 编辑模式（融合页第三块：漆面方案编辑）----
+  const selectEditingVariant = (variantId) => {
+    setSelectedVariantId(variantId);
+    runtimeRef.current?.dispatch({ type: "variant/set", payload: { id: variantId } });
+  };
+  const updateVariant = (variantId, patchVariant) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      return {
+        ...previous,
+        materialVariants: (previous.materialVariants || []).map((variant) =>
+          variant.id === variantId ? { ...variant, ...patchVariant } : variant
+        ),
+      };
+    });
+  };
+  const addVariant = (variant) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      return {
+        ...previous,
+        materialVariants: [...(previous.materialVariants || []), variant],
+      };
+    });
+    runtimeRef.current?.dispatch({ type: "variant/set", payload: { id: variant.id } });
+  };
+  const removeVariant = (variantId) => {
+    setScene((previous) => {
+      if (!previous) return previous;
+      const variants = (previous.materialVariants || []).filter((variant) => variant.id !== variantId);
+      if (variants.length === 0) return previous;
+      return {
+        ...previous,
+        materialVariants: variants,
+        defaultVariant: previous.defaultVariant === variantId ? variants[0].id : previous.defaultVariant,
+      };
+    });
+  };
+  const setDefaultVariant = (variantId) => {
+    setScene((previous) => (previous ? { ...previous, defaultVariant: variantId } : previous));
+    runtimeRef.current?.dispatch({ type: "variant/set", payload: { id: variantId } });
+  };
+
   const toggleSide = (open) => {
     setSideOpen(open);
     if (open && window.matchMedia("(max-width: 780px)").matches) setRailOpen(false);
@@ -909,6 +953,12 @@ export default function HarvesterPage() {
         onUpdateTour={updateTour}
         onMoveTourShot={moveTourShot}
         onSaveShowroomPlan={saveShowroomPlan}
+        selectedVariantId={selectedVariantId}
+        onSelectVariant={selectEditingVariant}
+        onUpdateVariant={updateVariant}
+        onAddVariant={addVariant}
+        onRemoveVariant={removeVariant}
+        onSetDefaultVariant={setDefaultVariant}
       />
     </div>
   );
