@@ -152,6 +152,37 @@ export const PART_MOTION_DEFS = [
     states: ["unloading"],
   },
 
+  // —— 底盘行走轮（世界坐标实测：车头 -X / 车长沿 X / 轮轴沿世界 Z。
+  // 根节点 R=[0.707,0,0,0.707]（X+90°）把本地 Y 映到世界 Z，故轮轴=本地 Y）——
+  {
+    // 驱动轮：qudonglunlungu 一个节点含左右两颗轮（整根轴），节点原点实测
+    // 恰在轮轴中点（世界 bbox 中心 [0.552,-0.537,0] vs 原点 [0,0,0] 差在轮径
+    // 平面内偏置——轮径平面过原点），绕本地 Y（=轮轴）原位自转即可，类型 1。
+    id: "drive-wheels",
+    label: "驱动轮",
+    modelId: "part-018-wheels",
+    match: ["qudonglunlungu"],
+    kind: "spin",
+    axis: "y",
+    rate: 2.2,
+    states: ["driving", "harvesting"],
+  },
+  {
+    // 转向轮：zhaunxianglun01/02 左右各一颗（世界 X≈4.32 后桥，Z=±1.71），
+    // 节点原点不在轮心（轮心世界 Y≈-0.76，原点 Y=0）→ 几何中心型，pivot:"center"
+    // 取子树 bbox 中心（=轮心）绕本地 Y（轮轴）滚动。螺栓（zhaunxianglunluoshuan）
+    // 是整根静态轴不随动——真实转向轮就绕这根定轴转。
+    id: "steer-wheels",
+    label: "转向轮",
+    modelId: "part-018-wheels",
+    match: ["zhaunxianglun01", "zhaunxianglun02"],
+    kind: "spin",
+    axis: "y",
+    rate: 2.2,
+    pivot: "center",
+    states: ["driving", "harvesting"],
+  },
+
   // —— 开合（档位插值）——
   {
     // 割台整体升降：割台挂在过桥前端，油缸顶起过桥带动割台，两者必须
@@ -358,6 +389,20 @@ export function tickPartMotions(
       // 仅 K 帧占位的注册项（无 axis/rate）：程序化层没有可执行动作，跳过
       if (!def.axis || !def.rate) continue;
       const rotation = delta * def.rate * Math.max(spinRate, 0.2);
+      if (def.pivot) {
+        // pivot 模式（几何中心型轴心）：节点原点不在旋转轴线上（典型：CAD
+        // 直接导出的轮子，轮心与节点原点分离）。绕「子树 bbox 中心穿过
+        // def.axis 轴」持续旋转——spin 是角度累加，按节点维护累计角，再以
+        // P·R·P⁻¹ 作用在初始姿态上（与 hinge 的 pivot 框架同源）。
+        for (const { node, baseQuaternion, basePosition } of entries) {
+          if (isClipDriven(node, tickPartMotions.clipBindings)) continue;
+          const key = `spin:${defId}:${node.uuid}`;
+          const total = (tickPartMotions._spinTotal?.[key] ?? 0) + rotation;
+          tickPartMotions._spinTotal = { ...tickPartMotions._spinTotal, [key]: total };
+          applySpinWithPivot(def, node, baseQuaternion, basePosition, total, pivotCache);
+        }
+        continue;
+      }
       for (const { node } of entries) {
         if (isClipDriven(node, tickPartMotions.clipBindings)) continue;
         node.rotation[def.axis] += rotation;
@@ -458,10 +503,13 @@ export function tickPartMotions(
   }
 }
 
-// 模块级 hinge/lift 档位 + pivot 缓存 + 往复时钟（跨帧）；模型切换时由调用方 resetPartMotionState 清空
+// 模块级 hinge/lift 档位 + pivot 缓存 + 往复时钟 + spin 累计角（跨帧）；模型切换时由调用方 resetPartMotionState 清空
 tickPartMotions._hinge = {};
 tickPartMotions._pivots = {};
 tickPartMotions._clock = 0;
+tickPartMotions._spinTotal = {};
+// pivot:"center" 的几何中心缓存（WeakMap<node, {pivot:Vector3}>，模型重载后自然失效）
+const pivotCache = new WeakMap();
 // K 帧绑定表（defId → {mixer, action,...}），由 part-clip-motions 注入
 tickPartMotions.clipBindings = null;
 
@@ -511,6 +559,34 @@ export function resetPartMotionState() {
   tickPartMotions._hinge = {};
   tickPartMotions._pivots = {};
   tickPartMotions._clock = 0;
+  tickPartMotions._spinTotal = {};
+}
+
+/**
+ * spin + pivot：绕「过 pivot 点、沿 def.axis 本地方向」的轴线旋转 total 弧度。
+ * 所有数学在节点父本地空间完成：newLocal = T(pivot)·R(axis,θ)·T(-pivot)·baseLocal。
+ * pivot = "center" 时取子树世界 bbox 中心变换到父本地空间（缓存，WeakMap 随
+ * 节点释放）。轮子类件的 bbox 中心即轮心，穿过轮心的轮轴 = 旋转轴。
+ */
+function applySpinWithPivot(def, node, baseQuaternion, basePosition, total, cache) {
+  let pivot = cache.get(node);
+  if (!pivot) {
+    const box = new THREE.Box3().setFromObject(node);
+    const worldCenter = box.getCenter(new THREE.Vector3());
+    const parentInv = new THREE.Matrix4().copy(node.parent.matrixWorld).invert();
+    pivot = { point: worldCenter.applyMatrix4(parentInv) };
+    cache.set(node, pivot);
+  }
+  const axis = AXIS[def.axis];
+  const rotation = new THREE.Quaternion().setFromAxisAngle(axis, total);
+  const pivotM = new THREE.Matrix4().makeTranslation(pivot.point.x, pivot.point.y, pivot.point.z);
+  const pivotInv = pivotM.clone().invert();
+  const rotM = new THREE.Matrix4().makeRotationFromQuaternion(rotation);
+  const transform = pivotM.multiply(rotM).multiply(pivotInv);
+  const baseLocal = new THREE.Matrix4().compose(basePosition, baseQuaternion, node.scale);
+  const newLocal = new THREE.Matrix4().multiplyMatrices(transform, baseLocal);
+  const tmpScale = new THREE.Vector3();
+  newLocal.decompose(node.position, node.quaternion, tmpScale);
 }
 
 /** 注入 K 帧绑定表（HarvesterAnimationDriver 建立后传入，供程序化层避让） */
