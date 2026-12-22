@@ -7,12 +7,9 @@ import {
   Route,
 } from "react-router-dom";
 import { lazy, Suspense } from "react";
-import { isEntryDisabled } from "../navigation/admin-config.js";
 
 const LoadingPage = lazy(() => import("../views/loading-page/loading-page.jsx"));
 const HomePage = lazy(() => import("../views/home/home.jsx"));
-const SbpkMapPage = lazy(() => import("../example/sbpk-map/sbpk-map.jsx"));
-const MaxwellCarPage = lazy(() => import("../example/maxwell-car/maxwell-car.jsx"));
 const ShowroomViewerPage = lazy(() => import("../views/scene-viewer-page/ShowroomViewerPage.jsx"));
 const AssetWorkbench = lazy(() => import("../features/asset-workbench/AssetWorkbench.jsx"));
 const StudioLayout = lazy(() => import("../views/studio/StudioLayout.jsx"));
@@ -28,20 +25,16 @@ function page(element) {
 }
 
 /**
- * 旧 Demo 短路由守卫：管理中枢停用对应条目后重定向回门户。
- * /viewer/:sceneId 的守卫在 ShowroomViewerPage 内，这里只管直接挂载的 demo 页。
+ * 2026-12-22 起 sbpk-map / maxwell-car 两个旧 demo 已退役归档
+ * （../asset-archive/example-src），入口管理守卫 isEntryDisabled 仍用于
+ * /viewer/:sceneId（ShowroomViewerPage 内）。未来挂新 demo 页时再恢复
+ * DemoGate 短路由模式（git 历史可查）。
  */
-function DemoGate({ sceneId, children }) {
-  if (isEntryDisabled(sceneId)) return <Navigate to="/" replace />;
-  return children;
-}
 
 const router = createBrowserRouter(
   createRoutesFromElements(
     <Route>
       <Route path="/" element={page(<HomePage />)} />
-      <Route path="/sbpk-map" element={page(<DemoGate sceneId="sbpk-map"><SbpkMapPage /></DemoGate>)} />
-      <Route path="/maxwell-car" element={page(<DemoGate sceneId="maxwell-car"><MaxwellCarPage /></DemoGate>)} />
       {/* 全部展厅场景（含 harvester、warehouse 与工作台导出方案）统一走动态路由，
           由 catalog 注册表分发到对应展厅页面。 */}
       <Route path="/viewer/:sceneId" element={page(<ShowroomViewerPage />)} />

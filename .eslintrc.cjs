@@ -15,10 +15,17 @@ module.exports = {
     'plugin:react/jsx-runtime',
     'plugin:react-hooks/recommended',
   ],
-  ignorePatterns: ['dist', 'public', 'src/example', 'src/views/react-three', 'src/mock', '.eslintrc.cjs'],
+  ignorePatterns: ['dist', 'public', 'src/views/react-three', '.eslintrc.cjs'],
   parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
   settings: { react: { version: '18.2' } },
   plugins: ['react-refresh'],
+  overrides: [
+    {
+      // Node 侧脚本（vite.config / scripts）需要 node 全局
+      files: ['vite.config.js', 'scripts/**/*.mjs', '*.cjs'],
+      env: { node: true },
+    },
+  ],
   rules: {
     'react/jsx-no-target-blank': 'off',
     'react/no-unknown-property': 'off',

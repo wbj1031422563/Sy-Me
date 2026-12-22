@@ -26,18 +26,6 @@ export const SHOWROOM_CATALOG = [
     }),
   },
   {
-    id: "maxwell-car",
-    title: "汽车展厅",
-    subtitle: "精品 Demo · 氛围与后期",
-    category: "汽车",
-    tags: ["demo", "car"],
-    featured: false,
-    viewer: "legacy",
-    route: "/maxwell-car",
-    cover: "/img/banner1.jpg",
-    createScene: null,
-  },
-  {
     id: "warehouse",
     title: "农机仓库",
     subtitle: "设备库空间 · 分区导览 · 后续接入仓库 GLB",
@@ -48,18 +36,6 @@ export const SHOWROOM_CATALOG = [
     route: "/viewer/warehouse",
     cover: "/img/banner2.jpg",
     createScene: () => createWarehouseScene(),
-  },
-  {
-    id: "sbpk-map",
-    title: "赛博地图",
-    subtitle: "精品 Demo · 城市可视化",
-    category: "城市",
-    tags: ["demo", "map"],
-    featured: false,
-    viewer: "legacy",
-    route: "/sbpk-map",
-    cover: "/img/banner1.jpg",
-    createScene: null,
   },
 ];
 

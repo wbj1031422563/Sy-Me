@@ -14,7 +14,6 @@ import {
 } from "../../features/asset-workbench/visual-presets.js";
 import {
   PRODUCT_STUDIO_SKIN,
-  applyShowroomSkin,
 } from "../../features/showroom-props/showroom-skins.js";
 import {
   applyStageSurface,
