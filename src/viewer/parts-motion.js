@@ -178,7 +178,10 @@ export const PART_MOTION_DEFS = [
     match: ["qudonglunlungu"],
     kind: "spin",
     axis: "y",
-    rate: 2.2,
+    // 建模同事 K 帧规格（2026-12-22）：驱动轮毂 0-100 帧绕轮毂相对坐标 Z
+    // 从 0° 转 716.2°。轮轴=本地 Y（CAD 相对 Z，根 X+90° 映射）。按 25fps
+    // （100 帧=4s）折算 716.2/4=179.05°/s=3.125 rad/s
+    rate: 3.125,
     states: ["driving", "harvesting"],
   },
   {
@@ -192,7 +195,10 @@ export const PART_MOTION_DEFS = [
     match: ["zhaunxianglun01", "zhaunxianglun02"],
     kind: "spin",
     axis: "y",
-    rate: 2.2,
+    // 建模同事 K 帧规格（2026-12-22）：30/31 转向轮 0-100 帧从 0° 转
+    // -954.93°（负=与驱动轮反向）。按 25fps 折算 -238.73°/s=-4.167 rad/s；
+    // 与驱动轮差速比 954.93/716.2≈1.33（转向轮径小转得快，合理）
+    rate: -4.167,
     pivot: "center",
     states: ["driving", "harvesting"],
   },
