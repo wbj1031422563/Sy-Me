@@ -66,9 +66,9 @@ Blender 里割台挂在它下面，平移它 = 割台和过桥一起升降；名
 | 015 竖直搅龙 | z 或 y 待实测（bbox 49/41/86 各向相近，需更精细测量） | |
 | 015 回转搅龙 xuanzhaunjiaolong | 待实测（190/39/47 → 长轴 x） | |
 | 015 卸粮筒回转 | 需用户视频重校（用户反馈姿势不对） | 优先级：等参考 |
-| 022 粮箱横向搅龙 jiaolong1/2 | y（bbox 313） | **未注册**，卸粮时转 |
+| 022 粮箱横向搅龙 jiaolong1/2 | y（bbox 313） | 已注册 grain-tank-auger |
 - [ ] 修 unloader-vertical 的轴配置，拆成横搅龙（x）/竖搅龙分别注册
-- [ ] 注册 grain-tank-auger（022 jiaolong1/2，spin-y，unloading）
+- [x] 注册 grain-tank-auger（022 jiaolong1/2，spin-y，unloading）
 - [ ] 卸粮筒回转等用户给参考视频
 
 ### 第 4 批：底盘行走链
