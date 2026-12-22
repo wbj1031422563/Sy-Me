@@ -182,6 +182,21 @@ export const PART_MOTION_DEFS = [
     pivot: "center",
     states: ["driving", "harvesting"],
   },
+  {
+    // 020 中间传动轴：zhongjainchuandongzhou bbox [287,14,62] 长轴=本地 X
+    // （根 X+90° 不变它），但节点原点不在轴线上（轴心本地 Y≈70/Z≈-127）
+    // → 几何中心型，pivot:"center" 绕本地 X 转。轴箱体（zhongjainzhouxiangti）
+    // 与拍平的皮带/壳体（GS-S3*、zuocechuandong.stp）不随动。
+    id: "driveline-shaft",
+    label: "中间传动轴",
+    modelId: "part-020-driveline",
+    match: ["zhongjainchuandongzhou"],
+    kind: "spin",
+    axis: "x",
+    rate: 6,
+    pivot: "center",
+    states: ["harvesting"],
+  },
 
   // —— 开合（档位插值）——
   {
