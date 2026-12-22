@@ -153,7 +153,9 @@ export default function MotionLabPage() {
                         ? "轴类"
                         : c.analysis.shape === "disc"
                           ? "盘类"
-                          : "三向相近"}
+                          : c.analysis.shape === "rotational"
+                            ? "回转体"
+                            : "三向相近"}
                       {c.analysis.axis ? ` · 轴 ${c.analysis.axis}` : " · 轴待定"}
                       {c.analysis.pivot === "center" ? " · pivot" : " · 原点在轴上"}
                       {" · 置信度 "}

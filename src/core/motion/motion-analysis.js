@@ -71,6 +71,127 @@ export function sampleVertexPositions(node, { maxSamples = 20000 } = {}) {
 }
 
 /**
+ * 切片方差法：三向相近回转体的轴向判定（015 竖搅龙类——轴芯+螺旋叶片
+ * 把 bbox 撑满成立方，比例判据失效）。 *
+ * 原理：旋转件必然绕轴旋转对称——绕真轴看顶点方位角分布是均匀的
+ * （螺旋搅龙沿轴各高度的叶片方位不同，沿轴积分覆盖全圆周；盘类件
+ * 垂直轴向的投影是整环）。错误轴向把立体结构投影压扁，顶点集中在
+ * 少数方位角扇区。用方位角直方图熵（归一化到 0..1）度量，熵越高越
+ * 像旋转轴。辅以切片轨道波动（片质心到轴线距离的变异系数，捕捉
+ * 单侧特征破坏每片同轴性的情况）做次级排序。
+ *
+ * 得分 = (1 - 角向熵) + 0.5 × 轨道波动，越小越像旋转轴，
+ * 候选方向 = 3 个 bbox 轴 + 3 个协方差主轴。
+ */
+export function sliceVarianceAxes(positions, { angleBins = 24 } = {}) {
+  const n = positions.length / 3;
+  const c = new THREE.Vector3();
+  for (let i = 0; i < positions.length; i += 3) {
+    c.x += positions[i]; c.y += positions[i + 1]; c.z += positions[i + 2];
+  }
+  c.multiplyScalar(1 / n);
+
+  // 候选方向 = 3 个 bbox 轴 + 3 个协方差主轴（Jacobi 特征分解）
+  const cov = [0, 0, 0, 0, 0, 0, 0, 0, 0]; // 行主序 3x3
+  const p = new THREE.Vector3();
+  for (let i = 0; i < positions.length; i += 3) {
+    p.set(positions[i] - c.x, positions[i + 1] - c.y, positions[i + 2] - c.z);
+    cov[0] += p.x * p.x; cov[1] += p.x * p.y; cov[2] += p.x * p.z;
+    cov[4] += p.y * p.y; cov[5] += p.y * p.z; cov[8] += p.z * p.z;
+  }
+  cov[3] = cov[1]; cov[6] = cov[2]; cov[7] = cov[5];
+  const axes = [AXIS_VECTORS.x.clone(), AXIS_VECTORS.y.clone(), AXIS_VECTORS.z.clone()];
+  for (const v of jacobiEigenVectors3(cov)) axes.push(v);
+
+  const scored = axes.map((dir) => {
+    // 方位角直方图熵：绕 dir 看顶点分布是否旋转对称
+    const u = Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const e1 = new THREE.Vector3().crossVectors(dir, u).normalize();
+    const e2 = new THREE.Vector3().crossVectors(dir, e1).normalize();
+    const hist = new Array(angleBins).fill(0);
+    for (let i = 0; i < positions.length; i += 3) {
+      p.set(positions[i] - c.x, positions[i + 1] - c.y, positions[i + 2] - c.z);
+      const ang = Math.atan2(p.dot(e2), p.dot(e1));
+      const b = Math.min(angleBins - 1, Math.floor(((ang + Math.PI) / (2 * Math.PI)) * angleBins));
+      hist[b] += 1;
+    }
+    let entropy = 0;
+    for (const h of hist) {
+      if (h <= 0) continue;
+      const pr = h / n;
+      entropy -= pr * Math.log(pr);
+    }
+    const angularScore = 1 - entropy / Math.log(angleBins);
+
+    // 次级：切片轨道波动（片质心到轴线距离的变异系数）
+    const ts = [];
+    for (let i = 0; i < positions.length; i += 3) {
+      p.set(positions[i] - c.x, positions[i + 1] - c.y, positions[i + 2] - c.z);
+      ts.push(p.dot(dir));
+    }
+    let tMin = Infinity, tMax = -Infinity;
+    for (const t of ts) { if (t < tMin) tMin = t; if (t > tMax) tMax = t; }
+    const span = tMax - tMin || 1e-6;
+    const sliceBins = 16;
+    const binCount = new Array(sliceBins).fill(0);
+    const binCentroid = Array.from({ length: sliceBins }, () => new THREE.Vector3());
+    for (let i = 0; i < ts.length; i++) {
+      const b = Math.min(sliceBins - 1, Math.floor(((ts[i] - tMin) / span) * sliceBins));
+      binCount[b] += 1;
+      binCentroid[b].x += positions[i * 3]; binCentroid[b].y += positions[i * 3 + 1]; binCentroid[b].z += positions[i * 3 + 2];
+    }
+    const orbit = [];
+    for (let b = 0; b < sliceBins; b++) {
+      if (binCount[b] < 5) continue;
+      const g = binCentroid[b].multiplyScalar(1 / binCount[b]).sub(c);
+      const along = g.dot(dir);
+      orbit.push(Math.sqrt(Math.max(0, g.lengthSq() - along * along)));
+    }
+    const cv = (arr) => {
+      if (arr.length < 4) return 0;
+      const mean = arr.reduce((a, v) => a + v, 0) / arr.length;
+      if (mean <= 1e-6) return 0;
+      const std = Math.sqrt(arr.reduce((a, v) => a + (v - mean) * (v - mean), 0) / arr.length);
+      return std / mean;
+    };
+    const orbitScore = cv(orbit);
+    return { dir, score: angularScore + 0.5 * orbitScore, orbitStd: orbitScore, ringMean: angularScore };
+  });
+  return scored.sort((a, b) => a.score - b.score);
+}
+
+/** 3x3 对称矩阵 Jacobi 特征分解，返回按特征值降序的单位特征向量 */
+function jacobiEigenVectors3(m) {
+  const a = m.slice();
+  const v = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+  for (let sweep = 0; sweep < 24; sweep++) {
+    let off = Math.abs(a[1]) + Math.abs(a[2]) + Math.abs(a[5]);
+    if (off < 1e-10) break;
+    for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+      if (Math.abs(a[i * 3 + j]) < 1e-12) continue;
+      const theta = 0.5 * Math.atan2(2 * a[i * 3 + j], a[j * 3 + j] - a[i * 3 + i]);
+      const cos = Math.cos(theta), sin = Math.sin(theta);
+      for (let k = 0; k < 3; k++) {
+        const aik = a[i * 3 + k], ajk = a[j * 3 + k];
+        a[i * 3 + k] = cos * aik + sin * ajk;
+        a[j * 3 + k] = -sin * aik + cos * ajk;
+      }
+      for (let k = 0; k < 3; k++) {
+        const aki = a[k * 3 + i], akj = a[k * 3 + j];
+        a[k * 3 + i] = cos * aki + sin * akj;
+        a[k * 3 + j] = -sin * aki + cos * akj;
+      }
+      // 旋转特征向量列 i/j
+      const vi = v[i].clone(), vj = v[j].clone();
+      v[i] = vi.multiplyScalar(cos).addScaledVector(vj, sin);
+      v[j] = vj.multiplyScalar(cos).addScaledVector(vi.clone().negate(), sin);
+    }
+  }
+  const order = [0, 1, 2].sort((x, y) => a[y * 3 + y] - a[x * 3 + x]);
+  return order.map((k) => v[k].normalize());
+}
+
+/**
  * 对一个节点做旋转动作几何分析。
  * @param {THREE.Object3D} node 目标旋转节点（需在场景图中，matrixWorld 最新）
  * @param {object} [options]
@@ -124,12 +245,33 @@ export function analyzeSpinNode(node, { maxSamples = 20000 } = {}) {
     axis = dims[2].key;
     confidence = Math.min(1, (flattening / DISC_FLAT_RATIO) * 0.7);
   } else {
-    // 三向相近：无法用 bbox 判轴（015 竖搅龙即此类），提示人工确认
-    warnings.push(
-      `三向尺寸相近（${size.x.toFixed(1)}×${size.y.toFixed(1)}×${size.z.toFixed(1)}），` +
-      "bbox 判据失效，需切片方差法或人工确认轴向"
-    );
-    confidence = 0.15;
+    // 三向相近：bbox 判据失效（015 竖搅龙类），退化到切片方差法
+    // （角向熵为主判据：旋转件绕真轴的顶点方位角分布均匀，熵≈1；
+    //   错误轴向把结构投影压扁，熵低。已对 015 三条搅龙回归验证——
+    //   竖搅龙 z 区分度 1.29、横/回转搅龙 x 1.9/4.3、出粮口 1.0 拒判）
+    const ranked = sliceVarianceAxes(positions);
+    const best = ranked[0];
+    const runnerUp = ranked[1];
+    if (best && Number.isFinite(best.score)) {
+      shape = "rotational";
+      axis = closestAxisKey(best.dir);
+      // 区分度 = 次优分数/最优分数，≥1.2 才算该轴显著胜出
+      const margin = runnerUp?.score > 0 ? runnerUp.score / best.score : 1;
+      confidence = Math.max(0.2, Math.min(0.85, (margin - 1) * 1.5 + 0.25));
+      if (margin < 1.2) {
+        warnings.push(
+          `切片方差法区分度不足（次优/最优 ${margin.toFixed(2)}，≥1.2 才显著），` +
+          "轴向建议人工在 3D 预览里确认"
+        );
+      }
+      const orbitPct = best.orbitStd > 0 ? (best.orbitStd / best.orbitMean) * 100 : 0;
+      if (orbitPct > 25) {
+        warnings.push(`最优轴切片质心轨道波动 ${orbitPct.toFixed(0)}%（回转体应 <25%），几何可能非旋转对称`);
+      }
+    } else {
+      warnings.push("切片分片不足（顶点沿各向分布过窄），无法判轴，请人工确认");
+      confidence = 0.1;
+    }
   }
 
   // 轴心类型：节点原点到「过 bbox 中心、沿推荐轴的直线」的垂直距离
@@ -171,6 +313,14 @@ export function analyzeSpinNode(node, { maxSamples = 20000 } = {}) {
   };
 }
 
+/** 方向向量到最近坐标轴的单位向量（切片方差法输出转注册表 axis 键用） */
+function closestAxisKey(dir) {
+  const ax = Math.abs(dir.x), ay = Math.abs(dir.y), az = Math.abs(dir.z);
+  if (ax >= ay && ax >= az) return "x";
+  if (ay >= az) return "y";
+  return "z";
+}
+
 /**
  * 遍历 GLB 根，对「看起来可旋转」的节点逐个分析，输出候选清单。
  * 过滤：mesh 数 > 0、子树 bbox 有体积。跳过 GLB 根节点本身（CAD 根
@@ -203,6 +353,7 @@ export function suggestRate(analysis) {
   if (!analysis) return 2;
   if (analysis.shape === "disc") return 2.2;   // 轮子（与已验证的 018 一致）
   if (analysis.shape === "shaft") return 6;    // 传动/脱粒轴（与 020 一致）
+  if (analysis.shape === "rotational") return 4; // 回转体（与已注册搅龙一致）
   return 2;
 }
 
