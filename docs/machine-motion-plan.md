@@ -74,9 +74,10 @@ Blender 里割台挂在它下面，平移它 = 割台和过桥一起升降；名
 ### 第 4 批：底盘行走链
 | 动作 | 轴心 | 备注 |
 |---|---|---|
-| 驱动轮/转向轮滚动（018） | x（轮轴） | driving/harvesting 时按车速转 |
+| 驱动轮/转向轮滚动（018） | 驱动轮=节点轴（类型1，原点在轮轴中点）；转向轮=pivot:"center"（类型2，原点偏离轮心 Y≈-0.76）；转轴=本地 y（世界 Z，根 X+90°） | ✅ 已落地（73c8759），driving/harvesting 转，E2E 验证轮心不漂移 |
 | 020 中间轴/传动皮带 | 待实测（020 大件，皮带 youcechuadnongpidai bbox 416 长轴 x） | 皮带可不做，轴可转 |
-- [ ] 018 注册轮滚动（接 vehicleMotion 速度遥测，转轴 = 轮轴方向 x）
+- [x] 018 注册轮滚动（drive-wheels 直转 + steer-wheels pivot:"center"，states driving/harvesting；暂用固定 rate，接车速遥测待做）
+- [x] 落地 spin 的 pivot:"center" 机制（类型 2 轴心：P·R·P⁻¹ 作用于初始姿态，按节点累计角）
 - [ ] 020 中间轴 spin（harvesting）
 - [ ] 017 变速箱内部：无独立旋转节点（只有螺栓），跳过
 
