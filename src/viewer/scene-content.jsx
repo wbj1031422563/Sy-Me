@@ -12,6 +12,8 @@ import {
 import { VISUAL_LIMITS, resolveCameraConstraints } from "../core/scene/scene-visual-limits.js";
 import HarvesterAnimationDriver from "./HarvesterAnimationDriver.jsx";
 import VehicleMotionDriver from "./VehicleMotionDriver.jsx";
+import TreadmillGround from "./TreadmillGround.jsx";
+import RollerDyno from "./RollerDyno.jsx";
 import MachineSimTicker from "./MachineSimTicker.jsx";
 import GrainFillVisual from "./GrainFillVisual.jsx";
 import AssemblyGroundAligner from "./AssemblyGroundAligner.jsx";
@@ -129,6 +131,7 @@ function SceneContent({
   showLoading = true,
   onAssemblyAligned,
 }) {
+  const configuredVehicleMotion = vehicleMotion || scene.vehicleMotion || {};
   const env = scene.environment || {};
   const isProductStudio = env.studioLighting === true;
   const background = env.background || "#05060a";
@@ -136,20 +139,12 @@ function SceneContent({
   const cameraConstraints = useMemo(() => resolveCameraConstraints(scene.controls), [scene.controls]);
   const machineIsDriving = scene.machine?.enabled
     && (machine?.state === "driving" || machine?.state === "harvesting");
-  const configuredVehicleMotion = vehicleMotion || scene.vehicleMotion || {};
-  // 机器状态面板的“行驶/收割”也必须驱动整车根节点；否则只会触发轮组示意动画。
+  // 机器状态面板的“行驶/收割”采用相对运动演示（Maxwell 式）：整车固定在画面中心，
+  // 地面按车速向后滚动（TreadmillGround）+ 轮下辊台反转（RollerDyno），轮组原地转。
+  // 地面速度取 K 帧轮缘线速度（ω_drive×R_drive≈3.16 m/s），与轮转严格同源不打滑。
+  const machineGroundSpeed = machineIsDriving ? 3.125 * 1.01 : 0;
   const resolvedVehicleMotion = machineIsDriving
-    ? {
-      ...configuredVehicleMotion,
-      enabled: true,
-      playing: true,
-      mode: "drive",
-      speed: Math.max(
-        0.4,
-        Math.min(8, (Number(machine?.telemetry?.speed) || 0) / 3.6)
-      ),
-      forwardAxis: configuredVehicleMotion.forwardAxis || "z",
-    }
+    ? { ...configuredVehicleMotion, enabled: false }
     : configuredVehicleMotion;
   const stageGroundY = scene.assemblyMeta?.groundY ?? scene.ground?.y ?? 0;
   const defaultModelId = models[0]?.id;
@@ -164,6 +159,21 @@ function SceneContent({
   const [assemblyAlign, setAssemblyAlign] = useState(null);
   const showBoundsOverlay = adaptiveGround
     && (scene.assemblyMeta?.showBounds === true || scene.parameters?.showAssemblyBounds === true);
+
+  // E2E/调试钩子：暴露装配根与轮组分件，供 smoke 脚本量 bbox、验证动作。仅 dev 生效。
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      window.__SYME_SCENE_DEBUG = {
+        getAssemblyRoot: () => assemblyRootRef.current,
+        findPart: (id) => {
+          let hit = null;
+          assemblyRootRef.current?.traverse?.((o) => { if (o.name === id) hit = o; });
+          return hit;
+        },
+      };
+    }
+    return () => { delete window.__SYME_SCENE_DEBUG; };
+  }, []);
 
   useEffect(() => {
     if (!adaptiveGround) {
@@ -286,7 +296,18 @@ function SceneContent({
           visibility={visibility}
           assemblyLiftY={assemblyLiftY}
         />
-      ) : <SceneGround config={scene.ground} />}
+      ) : (
+        <SceneGround config={scene.ground} />
+      )}
+      {machineIsDriving && scene.ground?.enabled !== false && (
+        <TreadmillGround
+          speed={machineGroundSpeed}
+          y={(scene.ground?.y ?? 0) + 0.004}
+          size={220}
+          color={scene.ground?.color}
+        />
+      )}
+      {machineIsDriving && <RollerDyno playing />}
       <SceneParticles config={scene.particles} />
 
       <group ref={assemblyRootRef} name="assembly-root">
