@@ -1,0 +1,222 @@
+/* 动作实验室（/studio/motion-lab）：分析候选 + 3D 预览 + 调参面板 */
+
+.motion-lab {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 100%;
+  color: var(--studio-text, #d8dee6);
+}
+
+.motion-lab-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.motion-lab-kicker {
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: #7fa8c9;
+  text-transform: uppercase;
+}
+
+.motion-lab-header h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.motion-lab-header p {
+  margin: 0;
+  max-width: 720px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #98a2ad;
+}
+
+.motion-lab-body {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 16px;
+  flex: 1;
+  min-height: 520px;
+}
+
+.motion-lab-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+.motion-lab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.motion-lab-field select {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #171b21;
+  color: inherit;
+}
+
+.motion-lab-status { font-size: 12px; color: #7fa8c9; }
+.motion-lab-error { font-size: 12px; color: #e08888; }
+
+.motion-lab-candidates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.motion-lab-candidate button {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  cursor: pointer;
+}
+
+.motion-lab-candidate button:hover { background: rgba(255, 255, 255, 0.07); }
+.motion-lab-candidate.is-active button {
+  border-color: #7fa8c9;
+  background: rgba(127, 168, 201, 0.12);
+}
+
+.motion-lab-candidate strong {
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.motion-lab-candidate small { font-size: 11px; color: #8f9aa6; }
+.motion-lab-candidate em {
+  font-size: 11px;
+  font-style: normal;
+  color: #c9a86a;
+  line-height: 1.5;
+}
+
+.motion-lab-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.motion-lab-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 380px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.motion-lab-canvas canvas { display: block; }
+
+.motion-lab-probe {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(10, 12, 16, 0.78);
+  font-size: 12px;
+  color: #cfd8e0;
+  pointer-events: none;
+}
+
+.motion-lab-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.motion-lab-row {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.motion-lab-row > span:first-child { color: #8f9aa6; }
+.motion-lab-row code { word-break: break-all; }
+.motion-lab-row select,
+.motion-lab-row input[type="range"] {
+  width: 100%;
+}
+.motion-lab-row select {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #171b21;
+  color: inherit;
+}
+
+.motion-lab-row button {
+  padding: 7px 14px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  cursor: pointer;
+  margin-right: 8px;
+}
+
+.motion-lab-row button:hover { background: rgba(255, 255, 255, 0.12); }
+
+.motion-lab-snippet {
+  margin: 4px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #101318;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+  user-select: all;
+}
+
+.motion-lab-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  color: #8f9aa6;
+  font-size: 14px;
+}
+
+.motion-lab-hint { font-size: 12px; opacity: 0.75; max-width: 420px; text-align: center; line-height: 1.7; }
+
+@media (max-width: 900px) {
+  .motion-lab-body { grid-template-columns: 1fr; }
+  .motion-lab-side { max-height: 40vh; }
+}

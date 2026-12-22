@@ -11,6 +11,7 @@ export const PRODUCT_ROUTES = {
   assets: "/studio/assets",
   diagnostics: "/studio/diagnostics",
   admin: "/studio/admin",
+  motionLab: "/studio/motion-lab",
   workbench: "/tools/asset-workbench",
   showroom: "/viewer/harvester",
   warehouse: "/viewer/warehouse",
@@ -20,6 +21,7 @@ export const STUDIO_NAV_ITEMS = [
   { to: PRODUCT_ROUTES.workspace, label: "工作区总览", icon: "⌂", end: true },
   { to: PRODUCT_ROUTES.scenes, label: "场景库", icon: "▦" },
   { to: PRODUCT_ROUTES.assets, label: "资产目录", icon: "◇" },
+  { to: PRODUCT_ROUTES.motionLab, label: "动作实验室", icon: "⟳" },
   { to: PRODUCT_ROUTES.admin, label: "管理中枢", icon: "⚙" },
 ];
 

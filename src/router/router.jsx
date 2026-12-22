@@ -18,6 +18,7 @@ const SceneLibraryPage = lazy(() => import("../views/studio/SceneLibraryPage.jsx
 const AssetCatalogPage = lazy(() => import("../views/studio/AssetCatalogPage.jsx"));
 const DiagnosticsPage = lazy(() => import("../views/studio/DiagnosticsPage.jsx"));
 const AdminPage = lazy(() => import("../views/studio/AdminPage.jsx"));
+const MotionLabPage = lazy(() => import("../views/studio/MotionLabPage.jsx"));
 const NotFoundPage = lazy(() => import("../views/not-found/NotFoundPage.jsx"));
 
 function page(element) {
@@ -45,6 +46,7 @@ const router = createBrowserRouter(
         <Route path="assets" element={page(<AssetCatalogPage />)} />
         <Route path="diagnostics" element={page(<DiagnosticsPage />)} />
         <Route path="admin" element={page(<AdminPage />)} />
+        <Route path="motion-lab" element={page(<MotionLabPage />)} />
       </Route>
       {/* 对用户更容易记忆的短路径，统一指向规范页面。 */}
       <Route path="/workspace" element={<Navigate to="/studio" replace />} />
