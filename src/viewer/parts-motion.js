@@ -98,12 +98,26 @@ export const PART_MOTION_DEFS = [
   },
   {
     id: "chaff-elevator-auger",
-    label: "杂余升运器搅龙",
     modelId: "part-007-tailings",
     match: ["zayuluoshuan"],
     kind: "spin",
     axis: "y",
     rate: 3.8,
+    states: ["harvesting"],
+  },
+  {
+    // 009 切碎器转子：qiedao bbox [58,196,54] 长轴 y（3.4 倍于次长边）。
+    // CAD 档节点 t≈0 但原点偏离轴线（实验室页实测径向偏移为特征半径
+    // 18.6 倍）→ pivot:"center" 绕子树几何中心；护罩/壳体/抛撒管
+    // （huzhao/qiesuiqiketi/paosaqizhuangpei）不随动
+    id: "chopper-rotor",
+    label: "切碎器转子",
+    modelId: "part-009-chopper",
+    match: ["qiedao"],
+    kind: "spin",
+    axis: "y",
+    rate: 8,
+    pivot: "center",
     states: ["harvesting"],
   },
   // 卸粮筒三条搅龙按实测长轴分拆（原合并配 y 导致横搅龙在错误平面旋转）：

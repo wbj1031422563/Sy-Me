@@ -79,13 +79,15 @@ Blender 里割台挂在它下面，平移它 = 割台和过桥一起升降；名
 - [x] 018 注册轮滚动（drive-wheels 直转 + steer-wheels pivot:"center"，states driving/harvesting；暂用固定 rate，接车速遥测待做）
 - [x] 落地 spin 的 pivot:"center" 机制（类型 2 轴心：P·R·P⁻¹ 作用于初始姿态，按节点累计角）
 - [x] 020 中间传动轴 spin（driveline-shaft，harvesting，d60eb10）
-- [ ] 020 中间轴 spin（harvesting）
-- [ ] 017 变速箱内部：无独立旋转节点（只有螺栓），跳过
+- [x] 017 变速箱内部：无独立旋转节点（只有螺栓），跳过
+
+### 工具：动作实验室（/studio/motion-lab，8ccdeee）
+新动作的标准流程：实验室页选分件 → 自动分析候选（轴类/盘类、轴向、pivot 类型、置信度）→ 3D 预览真实转动并调参 → 验证探针确认「在转+轴心稳定」→ 复制注册代码贴进 parts-motion.js。模块在 `src/core/motion/`（motion-analysis.js 几何判据 + motion-verify.js 四元数/世界中心漂移探针）。009 切碎器是首个全流程案例。
 
 ### 第 5 批：附件开合（手动演示类）
 - [ ] 016 折叠踏板、021 维修梯/护罩盖、022 粮箱盖：逐一验收轴心与方向
 - [ ] 003 驾驶室门：等 K 帧（拍平无铰链，已下架）
-- [ ] 009 切碎器 qiedao：bbox 196 长轴 y？待实测；切碎转子转起来（harvesting）
+- [x] 009 切碎器 qiedao 注册 spin（chopper-rotor，轴 y + pivot:"center"——实验室页实测轴类 95%、原点偏离轴线 18.6 倍特征半径；护罩/壳体不随动）
 
 ### 第 6 批：整机协同（Phase B 作业宣传片）
 - 状态机已保证状态间联动（收割=割刀+拨禾轮+搅龙+喂入辊+升运器）

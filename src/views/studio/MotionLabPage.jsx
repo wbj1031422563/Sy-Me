@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Grid, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -197,6 +197,7 @@ export default function MotionLabPage() {
                     fadeDistance={20}
                     infiniteGrid
                   />
+                  <CameraFit partRoot={partRoot} />
                   <OrbitControls makeDefault />
                 </Canvas>
                 <div className="motion-lab-probe" ref={probeTextRef}>采样中…</div>
@@ -336,6 +337,35 @@ function SpinDriver({ node, axis, pivot, rate, playing, speedScale }) {
     }
   });
 
+  return null;
+}
+
+/**
+ * 相机自适应：分件 GLB 的世界尺寸/位置差异极大（CAD 顶点毫米级×根缩放
+ * 0.01，位置在车体坐标系几米外），固定相机位对大件会整个跑出画面。
+ * 挂载后按 partRoot 世界 bbox 把 OrbitControls target 对准中心、相机
+ * 拉到能看全的距离。只跑一次（partRoot 变化时重挂）。
+ */
+function CameraFit({ partRoot }) {
+  const controlsRef = useThree((s) => s.controls);
+  const cameraRef = useThree((s) => s.camera);
+  const doneRef = useRef(false);
+  useEffect(() => {
+    doneRef.current = false;
+  }, [partRoot]);
+  useFrame(() => {
+    if (doneRef.current || !partRoot || !controlsRef) return;
+    const box = new THREE.Box3().setFromObject(partRoot);
+    if (box.isEmpty()) return;
+    const center = box.getCenter(new THREE.Vector3());
+    const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
+    if (!Number.isFinite(radius) || radius <= 0) return;
+    const dir = new THREE.Vector3(1, 0.6, 1).normalize();
+    cameraRef.position.copy(center).addScaledVector(dir, radius * 2.6);
+    controlsRef.target.copy(center);
+    controlsRef.update();
+    doneRef.current = true;
+  });
   return null;
 }
 
