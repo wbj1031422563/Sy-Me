@@ -14,9 +14,10 @@ import {
   formatVerdict,
 } from "../../core/motion/motion-verify.js";
 import {
-  HARVESTER_PARTS,
-  encodeHarvesterPartUrl,
-} from "../../scenes/presets/harvester-parts.js";
+  MOTION_LAB_MODELS,
+  getMotionDefsForModel,
+  motionLabPartUrl,
+} from "../../core/motion/motion-lab-models.js";
 import "./motion-lab.less";
 
 const AXIS_OPTIONS = ["x", "y", "z"];
@@ -42,20 +43,31 @@ const PIVOT_CACHE = new WeakMap();
  * parts-motion.js 的 PART_MOTION_DEFS。
  */
 export default function MotionLabPage() {
-  const [modelId, setModelId] = useState("");
+  const [modelId, setModelId] = useState("");        // 车型 id
+  const [partId, setPartId] = useState("");          // 分件 id
   const [candidates, setCandidates] = useState(null); // null=未加载
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const [partRoot, setPartRoot] = useState(null);
   const [snippet, setSnippet] = useState("");
+  const [activeState, setActiveState] = useState(""); // 状态按钮组（影响预览里注册动作的启停）
   const probeTextRef = useRef(null);
   const [copied, setCopied] = useState(false);
 
-  async function loadPart(id) {
-    const part = HARVESTER_PARTS.find((p) => p.id === id);
-    if (!part) return;
-    setModelId(id);
+  const modelEntry = MOTION_LAB_MODELS.find((m) => m.id === modelId) || null;
+  // 该车型已注册的动作（生产注册表过滤）：后续预览端按 activeState 叠加驱动
+  const registeredDefs = useMemo(
+    () => (modelEntry ? getMotionDefsForModel(modelEntry) : []),
+    [modelEntry]
+  );
+
+  async function loadPart(nextModelId, nextPartId) {
+    const entry = MOTION_LAB_MODELS.find((m) => m.id === nextModelId);
+    const nextPart = entry?.parts.find((p) => p.id === nextPartId);
+    if (!entry || !nextPart) return;
+    setModelId(nextModelId);
+    setPartId(nextPartId);
     setSelected(null);
     setCandidates(null);
     setError("");
@@ -65,7 +77,7 @@ export default function MotionLabPage() {
       if (typeof loader.setMeshoptDecoder === "function") {
         loader.setMeshoptDecoder(MeshoptDecoder);
       }
-      const url = encodeHarvesterPartUrl(part.file);
+      const url = motionLabPartUrl(entry, nextPart.file);
       const gltf = await loader.loadAsync(url);
       const root = gltf.scene;
       // 分析依赖 matrixWorld：挂到临时场景并强制更新一次。
@@ -100,7 +112,7 @@ export default function MotionLabPage() {
     if (!selected) return;
     const text = toMotionDefSnippet({
       name: selected.name,
-      modelId,
+      modelId: partId,
       analysis: selected,
       rate: selected.rate,
     });
@@ -115,27 +127,68 @@ export default function MotionLabPage() {
     <div className="motion-lab">
       <header className="motion-lab-header">
         <span className="motion-lab-kicker">动作实验室</span>
-        <h2>轴心分析与旋转调参</h2>
+        <h2>轴心分析与动作调参</h2>
         <p>
-          选一个分件，自动分析各节点的旋转轴与轴心类型（轴类件取长轴、盘类件取最短边法向，
-          节点原点偏离轴线则判 pivot:&quot;center&quot;）。点选候选节点进入 3D
-          预览真实转动并微调，满意后复制注册代码贴进 <code>parts-motion.js</code>。
+          选车型与分件，自动分析各节点的旋转轴与轴心类型（轴类件取长轴、盘类件取最短边法向，
+          三向相近用角向熵切片方差法）。点选候选节点进入 3D
+          预览真实转动并微调，已注册部件叠加生产动作参数，满意后复制注册代码贴进 <code>parts-motion.js</code>。
         </p>
       </header>
 
       <div className="motion-lab-body">
         <aside className="motion-lab-side">
           <label className="motion-lab-field">
-            <span>分件</span>
-            <select value={modelId} onChange={(e) => loadPart(e.target.value)}>
-              <option value="">— 选择分件 GLB —</option>
-              {HARVESTER_PARTS.map((part) => (
-                <option key={part.id} value={part.id}>
-                  {part.label}（{part.sizeMB} MB）
+            <span>车型</span>
+            <select
+              value={modelId}
+              onChange={(e) => {
+                setModelId(e.target.value);
+                setPartId("");
+                setCandidates(null);
+                setSelected(null);
+                setActiveState("");
+              }}
+            >
+              <option value="">— 选择车型 —</option>
+              {MOTION_LAB_MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}{m.ready ? "" : "（仅分析）"}
                 </option>
               ))}
             </select>
           </label>
+          <label className="motion-lab-field">
+            <span>分件</span>
+            <select
+              value={partId}
+              disabled={!modelEntry}
+              onChange={(e) => loadPart(modelId, e.target.value)}
+            >
+              <option value="">— 选择分件 GLB —</option>
+              {(modelEntry?.parts || []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {modelEntry && (
+            <div className="motion-lab-field">
+              <span>状态预览</span>
+              <div className="motion-lab-states">
+                {modelEntry.states.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={activeState === s ? "is-active" : ""}
+                    onClick={() => setActiveState(activeState === s ? "" : s)}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {loading && <p className="motion-lab-status">解析中…大件可能需要几十秒</p>}
           {error && <p className="motion-lab-error">{error}</p>}
           {candidates && (
@@ -209,6 +262,22 @@ export default function MotionLabPage() {
                   <span>节点</span>
                   <code>{selected.name}</code>
                 </div>
+                {(() => {
+                  const reg = registeredDefs.find((d) =>
+                    d.match.some((token) => selected.name === token || selected.name.includes(token))
+                  );
+                  return reg ? (
+                    <div className="motion-lab-row motion-lab-registered">
+                      <span>生产注册</span>
+                      <code>
+                        {reg.id} · {reg.kind}
+                        {reg.kind === "spin" ? ` · 轴 ${reg.axis} · ${reg.rate} rad/s` : ""}
+                        {reg.pivot ? " · pivot" : ""}
+                        {(reg.states || []).join("/")}
+                      </code>
+                    </div>
+                  ) : null;
+                })()}
                 <label className="motion-lab-row">
                   <span>旋转轴</span>
                   <select

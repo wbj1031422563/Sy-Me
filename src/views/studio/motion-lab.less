@@ -69,8 +69,37 @@
   color: inherit;
 }
 
+.motion-lab-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  button {
+    padding: 5px 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: inherit;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover { border-color: rgba(255, 255, 255, 0.32); }
+    &.is-active {
+      background: #c9a45c;
+      border-color: #c9a45c;
+      color: #1c1710;
+      font-weight: 600;
+    }
+  }
+}
+
 .motion-lab-status { font-size: 12px; color: #7fa8c9; }
 .motion-lab-error { font-size: 12px; color: #e08888; }
+
+.motion-lab-registered code {
+  color: #c9a45c;
+  font-size: 12px;
+}
 
 .motion-lab-candidates {
   list-style: none;
