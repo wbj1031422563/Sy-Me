@@ -97,6 +97,25 @@ function commandProfile(command) {
   }
 }
 
+// 告警的触发条件：粮仓装满（收割演示推进到位）或燃油耗尽。
+// 从告警直接切作业指令时，这些值仍卡在阈值上，下一帧遥测会立刻打回告警
+// （表现为"点了没反应"）。按指令语义清掉对应阈值，让演示能重新开始。
+function alertResetForCommand(command) {
+  switch (command) {
+    case HARVESTER_COMMANDS.HARVEST:
+      return { grainFill: 0 };
+    case HARVESTER_COMMANDS.UNLOAD:
+      return { grainFill: 100 };
+    case HARVESTER_COMMANDS.DRIVE:
+      return { fuel: 20 };
+    case HARVESTER_COMMANDS.STOP:
+      // 停止回待机=演示复位：也清粮仓，避免下次收割立刻再告警
+      return { grainFill: 0 };
+    default:
+      return null;
+  }
+}
+
 /**
  * 按状态推进示意遥测（展厅演示用，非真实传感器）。
  */
@@ -111,7 +130,8 @@ export function tickMachineTelemetry(machine, deltaSec = 0.016) {
     telemetry.engineHours += dt / 3600;
   } else if (state === HARVESTER_MACHINE_STATES.HARVESTING) {
     telemetry.fuel = Math.max(0, telemetry.fuel - dt * 0.55);
-    telemetry.grainFill = Math.min(100, telemetry.grainFill + dt * 3.2);
+    // 1.6%/s：收割演示约 60s 装满（3.2%/s 时 30s 即触发告警打断演示）
+    telemetry.grainFill = Math.min(100, telemetry.grainFill + dt * 1.6);
     telemetry.engineHours += dt / 3600;
     telemetry.rotorRpm = telemetry.rotorRpm || 780;
   } else if (state === HARVESTER_MACHINE_STATES.UNLOADING) {
@@ -172,6 +192,12 @@ export function reduceMachineState(state, action) {
       const nextState = commandToState(action.payload.command);
       const profile = commandProfile(action.payload.command);
       if (!nextState || !profile) return state;
+      // 告警态下点指令 = 没清阈值：粮仓 ≥98 或燃油 ≤5 会让下一帧
+      // tickMachineTelemetry 立刻打回告警，表现为"点了没反应"。
+      // 按指令语义重置对应遥测值，让演示能重新开始。
+      const alertReset = state.state === HARVESTER_MACHINE_STATES.WARNING
+        ? alertResetForCommand(action.payload.command) || {}
+        : {};
       return {
         ...state,
         state: nextState,
@@ -180,6 +206,7 @@ export function reduceMachineState(state, action) {
           speed: profile.speed,
           rotorRpm: profile.rotorRpm,
           headerHeight: profile.headerHeight,
+          ...(alertReset),
         }),
         animation: { ...state.animation, speed: profile.animationSpeed },
       };

@@ -32,11 +32,21 @@ export default function RollerDyno({ playing = true, linearSpeed = 0, y = 0.006 
   speedRef.current = linearSpeed;
 
   const geometry = useMemo(() => new THREE.CylinderGeometry(ROLLER_R, ROLLER_R, ROLLER_LEN, 28), []);
-  const material = useMemo(() => new THREE.MeshStandardMaterial({
-    color: "#3d434b",
-    metalness: 0.25,
-    roughness: 0.7,
-  }), []);
+  // 纵向条纹：纯色圆柱绕自身轴转视觉上读不出（无特征），条纹让"反转"可见
+  const material = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 8;
+    const ctx = canvas.getContext("2d");
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 ? "#3d434b" : "#565e68";
+      ctx.fillRect(i * 6, 0, 6, 8);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.set(6, 1);
+    return new THREE.MeshStandardMaterial({ map: tex, metalness: 0.25, roughness: 0.7 });
+  }, []);
 
   useFrame((_, delta) => {
     if (!playingRef.current) return;

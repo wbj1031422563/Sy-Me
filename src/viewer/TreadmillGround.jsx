@@ -54,18 +54,27 @@ function createFieldTexture() {
  * 跑步机地面：车固定不动，地面纹理按车速向后滚动，
  * 与轮组原地旋转配合产生"整机前进"的相对运动错觉。
  *
- * speed 取遥测车速（m/s），与轮速 ω=v/r 严格同源，接触点无打滑。
+ * speed 取遥测车速（m/s），与轮速 ω=v/R 严格同源，接触点无打滑。
+ *
+ * 轴向：GS8239 车头朝世界 -X（割台 bbox x≈-4.3，轮系 x∈[0,5]）。
+ * plane 旋转 -90° 后纹理 u 轴↔世界 X：车向 -X 前进，地面相对车向 +X
+ * 流动 → 图案沿 +X 移动 → offset.x 递减（offset 增大=图案向 -X 移动）。
+ * repeat 必须设为 size/TILE_WORLD，否则一张贴图拉满整个地面，
+ * 滚速按 TILE_WORLD 换算会快 size/TILE_WORLD 倍。
  */
 export default function TreadmillGround({ speed = 0, y = 0, size = 220, color = "#4f4a37" }) {
-  const texture = useMemo(createFieldTexture, []);
+  const texture = useMemo(() => {
+    const t = createFieldTexture();
+    t.repeat.set(size / TILE_WORLD, size / TILE_WORLD);
+    return t;
+  }, [size]);
   const speedRef = useRef(speed);
   speedRef.current = speed;
 
   useFrame((_, delta) => {
     const dt = Math.min(Math.max(delta, 0), 0.1);
-    // 纹理 v 轴对应世界 -Z（plane 旋转 -PI/2 后 local +Y → world -Z），
-    // 车头朝 +Z 前进时地面相对车向 -Z 流动 → offset.y 递增。
-    texture.offset.y += (speedRef.current * dt) / TILE_WORLD;
+    // 车头 -X：地面图案向 +X 流动 = offset.x 递减
+    texture.offset.x -= (speedRef.current * dt) / TILE_WORLD;
   });
 
   return (
