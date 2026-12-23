@@ -169,13 +169,15 @@ export const PART_MOTION_DEFS = [
   // —— 底盘行走轮（世界坐标实测：车头 -X / 车长沿 X / 轮轴沿世界 Z。
   // 根节点 R=[0.707,0,0,0.707]（X+90°）把本地 Y 映到世界 Z，故轮轴=本地 Y）——
   {
-    // 驱动轮：qudonglunlungu 一个节点含左右两颗轮（整根轴），节点原点实测
-    // 恰在轮轴中点（世界 bbox 中心 [0.552,-0.537,0] vs 原点 [0,0,0] 差在轮径
-    // 平面内偏置——轮径平面过原点），绕本地 Y（=轮轴）原位自转即可，类型 1。
+    // 驱动轮：qudonglunlungu（轮毂）+ qudonglun（外胎，直径≈2.02m 大件）
+    // 是平级节点、原点重合且都在轮轴中点（世界 bbox 中心 [0.552,-0.537,0]
+    // vs 原点 [0,0,0] 差在轮径平面内偏置——轮径平面过原点），绕本地 Y
+    // （=轮轴）原位自转即可，类型 1。token "qudonglun" 会连带命中同轴的
+    // 螺栓/轴件（qudonglunluoshuan），它们绕自身轴转视觉无感、物理无碍。
     id: "drive-wheels",
     label: "驱动轮",
     modelId: "part-018-wheels",
-    match: ["qudonglunlungu"],
+    match: ["qudonglunlungu", "qudonglun"],
     kind: "spin",
     axis: "y",
     // 建模同事 K 帧规格（2026-12-22）：驱动轮毂 0-100 帧绕轮毂相对坐标 Z
@@ -190,13 +192,14 @@ export const PART_MOTION_DEFS = [
   },
   {
     // 转向轮：zhaunxianglun01/02 左右各一颗（世界 X≈4.32 后桥，Z=±1.71），
+    // zhaunxianglunlungu01/02 是同位置的轮毂盖（原点与轮心重合）一并随动。
     // 节点原点不在轮心（轮心世界 Y≈-0.76，原点 Y=0）→ 几何中心型，pivot:"center"
     // 取子树 bbox 中心（=轮心）绕本地 Y（轮轴）滚动。螺栓（zhaunxianglunluoshuan）
     // 是整根静态轴不随动——真实转向轮就绕这根定轴转。
     id: "steer-wheels",
     label: "转向轮",
     modelId: "part-018-wheels",
-    match: ["zhaunxianglun01", "zhaunxianglun02"],
+    match: ["zhaunxianglun01", "zhaunxianglun02", "zhaunxianglunlungu01", "zhaunxianglunlungu02"],
     kind: "spin",
     axis: "y",
     // 建模同事 K 帧规格（2026-12-22）：30/31 转向轮 0-100 帧从 0° 转
