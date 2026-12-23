@@ -7,29 +7,29 @@ const ROLLER_LEN = 2.2; // 比轮宽长，侧面看辊子从轮下露出，读�
 
 /**
  * 底盘辊测试台（Maxwell 式相对运动）：车固定，4 根辊摆在前后轮下原地反转，
- * 辊缘线速度=对应轮缘线速度（ω_roller = ω_wheel × R_wheel / r_roller），
- * 接触点无相对滑动，配合轮组 K 帧转速呈现"整车前进"的效果。
+ * 辊缘线速度=轮缘线速度=遥测车速（ω_roller = v / r_roller，v 为 m/s），
+ * 接触点无相对滑动，配合轮组 ω=v/R 呈现"整车前进"的效果。
  *
  * 轮系实测（装配世界系，part-018）：
- * - 驱动轮 圆心 x≈0.55，R≈1.01 m，K 帧角速 3.125 rad/s → 轮缘线速 3.16 m/s
- * - 转向轮 圆心 x≈4.32，R≈0.81 m，z=±1.71，K 帧角速 -4.167 rad/s → 轮缘线速 3.37 m/s
+ * - 驱动轮 圆心 x≈0.55，R≈1.01 m
+ * - 转向轮 圆心 x≈4.32，R≈0.81 m，z=±1.71
  */
-export default function RollerDyno({ playing = true, y = 0.006 }) {
-  const rollers = useMemo(() => {
-    const driveOmega = 3.125; // 生产注册 drive-wheels 角速
-    const steerOmega = -4.167; // 生产注册 steer-wheels 角速（反向）
-    return [
-      // 后驱动轮下 2 根：轮缘线速一致（3.16 vs 3.37 差 7%，取驱动轮为准）
-      { x: 0.55, z: 1.75, omega: -(driveOmega * 1.01) / ROLLER_R },
-      { x: 0.55, z: -1.75, omega: -(driveOmega * 1.01) / ROLLER_R },
-      // 前转向轮下 2 根：轮角速本身为负（反向），辊再反 → 与驱动辊同号
-      { x: 4.32, z: 1.71, omega: -(steerOmega * 0.81) / ROLLER_R },
-      { x: 4.32, z: -1.71, omega: -(steerOmega * 0.81) / ROLLER_R },
-    ];
-  }, []);
+export default function RollerDyno({ playing = true, linearSpeed = 0, y = 0.006 }) {
+  // 辊轴向沿世界 Z（与轮轴同向），反转方向：车头 +Z 前进、地面相对 -Z 流动，
+  // 辊顶面向 -Z 移动 = 绕本地 X 负向转（mesh 已 rotX(-90°)，绕世界 Z 分量）
+  const rollers = useMemo(() => ([
+    // 后驱动轮下 2 根
+    { x: 0.55, z: 1.75 },
+    { x: 0.55, z: -1.75 },
+    // 前转向轮下 2 根
+    { x: 4.32, z: 1.71 },
+    { x: 4.32, z: -1.71 },
+  ]), []);
   const refs = useRef([]);
   const playingRef = useRef(playing);
   playingRef.current = playing;
+  const speedRef = useRef(linearSpeed);
+  speedRef.current = linearSpeed;
 
   const geometry = useMemo(() => new THREE.CylinderGeometry(ROLLER_R, ROLLER_R, ROLLER_LEN, 28), []);
   const material = useMemo(() => new THREE.MeshStandardMaterial({
@@ -41,8 +41,10 @@ export default function RollerDyno({ playing = true, y = 0.006 }) {
   useFrame((_, delta) => {
     if (!playingRef.current) return;
     const dt = Math.min(Math.max(delta, 0), 0.1);
-    refs.current.forEach((mesh, i) => {
-      if (mesh) mesh.rotation.y += rollers[i].omega * dt;
+    // ω = v / r：辊缘线速严格=遥测车速（轮缘线速同源），接触点不打滑
+    const omega = -(speedRef.current / ROLLER_R);
+    refs.current.forEach((mesh) => {
+      if (mesh) mesh.rotation.y += omega * dt;
     });
   });
 

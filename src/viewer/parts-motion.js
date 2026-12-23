@@ -180,8 +180,12 @@ export const PART_MOTION_DEFS = [
     axis: "y",
     // 建模同事 K 帧规格（2026-12-22）：驱动轮毂 0-100 帧绕轮毂相对坐标 Z
     // 从 0° 转 716.2°。轮轴=本地 Y（CAD 相对 Z，根 X+90° 映射）。按 25fps
-    // （100 帧=4s）折算 716.2/4=179.05°/s=3.125 rad/s
+    // （100 帧=4s）折算 716.2/4=179.05°/s=3.125 rad/s。
+    // speedRefMs = K 帧标定线速（rate×轮径 R=1.01m）：轮速接遥测后实际角速
+    // = rate × (v/v_ref)（v=遥测车速换算 m/s），标定车速下与 K 帧一致，
+    // 任意车速下 ω=v/R，轮缘线速与跑步机地面/辊台严格同源不打滑
     rate: 3.125,
+    speedRefMs: 3.125 * 1.01,
     states: ["driving", "harvesting"],
   },
   {
@@ -196,9 +200,12 @@ export const PART_MOTION_DEFS = [
     kind: "spin",
     axis: "y",
     // 建模同事 K 帧规格（2026-12-22）：30/31 转向轮 0-100 帧从 0° 转
-    // -954.93°（负=与驱动轮反向）。按 25fps 折算 -238.73°/s=-4.167 rad/s；
-    // 与驱动轮差速比 954.93/716.2≈1.33（转向轮径小转得快，合理）
+    // -954.93°（负=与驱动轮反向）。按 25fps 折算 -238.73°/s=-4.167 rad/s。
+    // speedRefMs=|rate|×自轮径 R=0.81m：ω=v/R，轮缘线速严格=遥测车速。
+    // （K 帧差速比 1.33 与物理轮径比 1.25 有 7% 出入，接遥测后以不打滑
+    // 优先——K 帧规格在各自标定车速下仍成立）
     rate: -4.167,
+    speedRefMs: 4.167 * 0.81,
     pivot: "center",
     states: ["driving", "harvesting"],
   },
@@ -423,7 +430,13 @@ export function tickPartMotions(
       if (!active) continue;
       // 仅 K 帧占位的注册项（无 axis/rate）：程序化层没有可执行动作，跳过
       if (!def.axis || !def.rate) continue;
-      const rotation = delta * def.rate * Math.max(spinRate, 0.2);
+      // 轮速接遥测：声明 speedRefMs 的注册项（K 帧标定线速），实际角速
+      // 按 rate × (v/v_ref) 缩放——v=遥测车速 km/h 换算 m/s。标定车速
+      // （v_ref≈3.16 m/s）下与 K 帧严格一致，任意车速下 ω=v/R 不打滑。
+      // 未声明 speedRefMs 的 spin 项（搅龙/传动轴等）不受车速影响。
+      const rotation = def.speedRefMs
+        ? delta * def.rate * ((Number(telemetry?.speed) || 0) * 1000 / 3600) / def.speedRefMs
+        : delta * def.rate * Math.max(spinRate, 0.2);
       if (def.pivot) {
         // pivot 模式（几何中心型轴心）：节点原点不在旋转轴线上（典型：CAD
         // 直接导出的轮子，轮心与节点原点分离）。绕「子树 bbox 中心穿过

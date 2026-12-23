@@ -141,8 +141,11 @@ function SceneContent({
     && (machine?.state === "driving" || machine?.state === "harvesting");
   // 机器状态面板的“行驶/收割”采用相对运动演示（Maxwell 式）：整车固定在画面中心，
   // 地面按车速向后滚动（TreadmillGround）+ 轮下辊台反转（RollerDyno），轮组原地转。
-  // 地面速度取 K 帧轮缘线速度（ω_drive×R_drive≈3.16 m/s），与轮转严格同源不打滑。
-  const machineGroundSpeed = machineIsDriving ? 3.125 * 1.01 : 0;
+  // 车速统一取遥测 speed（km/h→m/s）：轮组 ω=v/R（parts-motion speedRefMs），
+  // 地面滚速、辊缘线速同用该 v，全链路同源不打滑。
+  const machineGroundSpeed = machineIsDriving
+    ? ((Number(machine?.telemetry?.speed) || 0) * 1000) / 3600
+    : 0;
   const resolvedVehicleMotion = machineIsDriving
     ? { ...configuredVehicleMotion, enabled: false }
     : configuredVehicleMotion;
@@ -307,7 +310,7 @@ function SceneContent({
           color={scene.ground?.color}
         />
       )}
-      {machineIsDriving && <RollerDyno playing />}
+      {machineIsDriving && <RollerDyno playing linearSpeed={machineGroundSpeed} />}
       <SceneParticles config={scene.particles} />
 
       <group ref={assemblyRootRef} name="assembly-root">
