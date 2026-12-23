@@ -213,6 +213,20 @@ export const PART_MOTION_DEFS = [
     states: ["driving", "harvesting"],
   },
   {
+    // 轮胎螺栓：挂在变速箱分件（part-017）里的两颗，钉在驱动轮胎面上
+    // （世界 x≈0.55 z=±1.72，原点恰在轮轴上），随轮转。drive-wheels 的
+    // token 不会命中它们（跨分件），单列注册、参数同驱动轮。
+    id: "tire-bolts",
+    label: "轮胎螺栓",
+    modelId: "part-017-gearbox",
+    match: ["luntailuoshuan"],
+    kind: "spin",
+    axis: "y",
+    rate: 3.125,
+    speedRefMs: 3.125 * 1.01,
+    states: ["driving", "harvesting"],
+  },
+  {
     // 020 中间传动轴：zhongjainchuandongzhou bbox [287,14,62] 长轴=本地 X
     // （根 X+90° 不变它），但节点原点不在轴线上（轴心本地 Y≈70/Z≈-127）
     // → 几何中心型，pivot:"center" 绕本地 X 转。轴箱体（zhongjainzhouxiangti）
