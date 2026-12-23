@@ -396,6 +396,12 @@ export function collectAllPartMotionNodes(modelRefs, modelIds) {
 
 /** 单条注册项当前的目标档位（0..1）：1 = 动作到位 */
 export function resolveMotionTarget(def, machineState, telemetry, manualToggles) {
+  if (def.manual && def.states) {
+    // 混合语义（fold-pedal 等）：states 命中的状态自动动作（行驶折叠踏板），
+    // 其余状态跟随面板手动开关——manual 独占时 states 永远不生效，踏板不会自动折
+    if (def.states.includes(machineState)) return 1;
+    return manualToggles?.[def.id] ? 1 : 0;
+  }
   if (def.manual) {
     return manualToggles?.[def.id] ? 1 : 0;
   }
