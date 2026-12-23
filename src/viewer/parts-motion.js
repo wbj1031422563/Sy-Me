@@ -379,6 +379,11 @@ export function collectPartMotionNodes(root, modelId) {
       });
     });
   }
+  // 静态场景优化会冻结节点矩阵（matrixAutoUpdate=false，matrixWorld 不再随
+  // rotation 重算）——表现为本地四元数每帧在变、屏幕上纹丝不动。动作节点
+  // 本来就每帧写旋转，必须保持矩阵自动更新；父链保持冻结不影响（updateMatrixWorld
+  // 递归时会用 parent.matrixWorld 组合本节点 matrix）。
+  for (const { node } of found) node.matrixAutoUpdate = true;
   return found;
 }
 
